@@ -1,15 +1,17 @@
 # Juggardy
 
+Run every command from the top folder of the repository.
+
 ## Run it
 
 You need [Node](https://nodejs.org) and [Rust](https://rustup.rs). Once:
 
 ```
 rustup target add wasm32-unknown-unknown
-npm install
+npm --prefix client install
 ```
 
-Then, in this folder:
+Then:
 
 ```
 npm run dev

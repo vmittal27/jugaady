@@ -9,6 +9,7 @@
     "types": "rm -rf src/lib/generated && cd ../server && cargo test -q -p juggardy-game export_bindings",
     "build": "npm run types && next build",
     "deploy": "npm run build && wrangler deploy --cwd ../server",
+    "wrangler": "wrangler --cwd ../server",
     "typecheck": "tsc --noEmit",
     "test": "node --test src/app/tv/*.test.ts && cd ../server && cargo test -q -p juggardy-game"
   },

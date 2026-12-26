@@ -1,0 +1,12 @@
+{
+  "name": "juggardy",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "types": "npm --prefix client run types",
+    "test": "npm --prefix client test",
+    "deploy": "npm --prefix client run deploy",
+    "wrangler": "npm --prefix client run wrangler --"
+  }
+}
