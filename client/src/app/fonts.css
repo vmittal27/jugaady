@@ -1,0 +1,21 @@
+/* Font slots. Drop a licensed file into public/fonts under the name below and it
+   is used straight away; until then each slot falls back to a stand-in.
+
+     clue.woff2      ITC Korinna                     falls back to Libre Baskerville
+     value.woff2     Swiss 911 Ultra Compressed      falls back to League Gothic
+     category.woff2  Swiss 911 or Helvetica Inserat  falls back to Helvetica Neue
+                                                     Condensed Black (Macs), then Anton */
+@font-face {
+  font-family: "Juggardy Clue";
+  src: url("/fonts/clue.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Juggardy Value";
+  src: url("/fonts/value.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Juggardy Category";
+  src:
+    url("/fonts/category.woff2") format("woff2"),
+    local("HelveticaNeue-CondensedBlack");
+}

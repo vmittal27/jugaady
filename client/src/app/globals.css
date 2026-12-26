@@ -1,0 +1,26 @@
+:root {
+  --blue: #071277; /* A brighter alternative is #060ce9 */
+  --gold: #d69f4c;
+  --font-clue: "Juggardy Clue", "Libre Baskerville", serif;
+  --font-value: "Juggardy Value", "League Gothic", Impact, sans-serif;
+  --font-category: "Juggardy Category", Anton, Impact, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: #000;
+  color: #fff;
+  color-scheme: dark;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}

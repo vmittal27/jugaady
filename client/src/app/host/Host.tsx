@@ -1,0 +1,345 @@
+"use client";
+
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { count, money } from "@/lib/format";
+import type { HostCommand, HostView, Settings, Team } from "@/lib/protocol";
+import { useHostGame } from "@/lib/useGame";
+import { CluePanel } from "./CluePanel";
+import { ConfirmButton, Stepper } from "./controls";
+import s from "./host.module.css";
+
+export type Send = (command: HostCommand) => void;
+export const teamColor = (team: Team | undefined) => ({ "--team": team?.color }) as CSSProperties;
+
+const SECRET_KEY = "juggardy-host-passcode";
+
+export function Host() {
+  // undefined until we have looked in storage, null if there is nothing there.
+  const [secret, setSecret] = useState<string | null | undefined>(undefined);
+  useEffect(() => setSecret(localStorage.getItem(SECRET_KEY)), []);
+  const { connection, snapshot, send } = useHostGame(secret ?? null);
+
+  if (secret === undefined) return null;
+  if (secret === null || connection === "denied") {
+    return (
+      <SignIn
+        wrong={connection === "denied"}
+        onSubmit={(value) => {
+          localStorage.setItem(SECRET_KEY, value);
+          setSecret(value);
+        }}
+      />
+    );
+  }
+  if (!snapshot) return <main className={s.signIn}>Connecting to the game…</main>;
+
+  const { state: game, receivedAt } = snapshot;
+  const { phase } = game;
+  return (
+    <main className={s.page}>
+      <Header game={game} online={connection === "online"} send={send} />
+      <div className={s.main}>
+        {phase.kind === "lobby" && <Lobby game={game} send={send} />}
+        {phase.kind === "board" && <Board game={game} send={send} />}
+        {phase.kind === "clue" && (
+          <CluePanel game={game} clue={phase.clue} receivedAt={receivedAt} send={send} />
+        )}
+        {phase.kind === "gameOver" && <GameOver game={game} winnerIds={phase.winnerTeamIds} />}
+      </div>
+      <aside className={s.side}>
+        {phase.kind !== "lobby" && <Scores game={game} send={send} />}
+        {phase.kind !== "lobby" && (
+          <details className={s.card}>
+            <summary>Timers and players</summary>
+            <TimerSettings settings={game.settings} send={send} />
+            <Players game={game} send={send} />
+          </details>
+        )}
+        {game.mock && <MockControls game={game} send={send} />}
+      </aside>
+    </main>
+  );
+}
+
+function SignIn({ wrong, onSubmit }: { wrong: boolean; onSubmit: (secret: string) => void }) {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onSubmit(String(new FormData(event.currentTarget).get("passcode")));
+  };
+  return (
+    <main className={s.signIn}>
+      <form onSubmit={submit}>
+        <h1>Juggardy host</h1>
+        <label>
+          Passcode
+          <input name="passcode" type="password" required autoFocus />
+        </label>
+        {wrong && <p role="alert">That passcode is wrong.</p>}
+        <button className={s.primary}>Continue</button>
+      </form>
+    </main>
+  );
+}
+
+function Header({ game, online, send }: { game: HostView; online: boolean; send: Send }) {
+  const { tvConnected, phase } = game;
+  const openTv = () => window.open("/tv", "juggardy-tv", "popup,width=1280,height=720");
+  return (
+    <header className={s.header}>
+      <h1>Juggardy</h1>
+      {!online && <span className={s.bad}>Reconnecting…</span>}
+      <span className={tvConnected ? s.good : s.warn}>
+        {tvConnected ? "TV ready" : "TV window not open"}
+      </span>
+      <span className={s.spacer} />
+      {/* Opening it again would reload it, losing its sound and full screen. */}
+      {!tvConnected && <button onClick={openTv}>Open TV window</button>}
+      {(phase.kind === "board" || phase.kind === "clue") && (
+        <ConfirmButton label="End game" confirm="End it now" onConfirm={() => send({ type: "endGame" })} />
+      )}
+      {phase.kind === "gameOver" && (
+        <ConfirmButton
+          label="New game"
+          confirm="Clear scores and start over"
+          onConfirm={() => send({ type: "newGame" })}
+        />
+      )}
+    </header>
+  );
+}
+
+function TimerSettings({ settings, send }: { settings: Settings; send: Send }) {
+  const set = (change: Partial<Settings>) =>
+    send({ type: "updateSettings", settings: { ...settings, ...change } });
+  return (
+    <>
+      <Stepper
+        label="Seconds to buzz in"
+        value={settings.buzzSeconds}
+        min={1}
+        max={10}
+        onChange={(buzzSeconds) => set({ buzzSeconds })}
+      />
+      <Stepper
+        label="Seconds to answer"
+        value={settings.answerSeconds}
+        min={1}
+        max={10}
+        onChange={(answerSeconds) => set({ answerSeconds })}
+      />
+    </>
+  );
+}
+
+function Lobby({ game, send }: { game: HostView; send: Send }) {
+  const { settings, players, teams } = game;
+  const tooFew = players.length < settings.teamCount;
+  return (
+    <div className={s.lobby}>
+      <section className={s.card}>
+        <h2>Setup</h2>
+        <Stepper
+          label="Teams"
+          value={settings.teamCount}
+          min={2}
+          max={10}
+          onChange={(teamCount) =>
+            send({ type: "updateSettings", settings: { ...settings, teamCount } })
+          }
+        />
+        <TimerSettings settings={settings} send={send} />
+        <button
+          className={teams.length === 0 ? s.primary : undefined}
+          disabled={tooFew}
+          onClick={() => send({ type: "assignTeams" })}
+        >
+          {teams.length === 0
+            ? "Assign teams"
+            : teams.length === settings.teamCount
+              ? "Shuffle teams"
+              : `Reassign into ${settings.teamCount} teams`}
+        </button>
+        {tooFew && <p className={s.hint}>You need at least one player per team.</p>}
+        <button
+          className={teams.length > 0 ? s.primary : undefined}
+          disabled={teams.length === 0}
+          onClick={() => send({ type: "startGame" })}
+        >
+          Start game
+        </button>
+      </section>
+      <section className={s.card}>
+        <h2>{count(players.length, "player")}</h2>
+        <Players game={game} send={send} />
+      </section>
+    </div>
+  );
+}
+
+function Players({ game, send }: { game: HostView; send: Send }) {
+  const { players, teams } = game;
+  const sorted = [...players].sort(
+    (a, b) => (a.teamId ?? 0) - (b.teamId ?? 0) || a.name.localeCompare(b.name),
+  );
+  return (
+    <ul className={s.players}>
+      {sorted.map((p) => (
+        <li key={p.id} style={teamColor(teams.find((t) => t.id === p.teamId))}>
+          <span>{p.name}</span>
+          {teams.length > 0 && (
+            <select
+              aria-label={`Team for ${p.name}`}
+              value={p.teamId ?? ""}
+              onChange={(e) =>
+                send({ type: "movePlayer", playerId: p.id, teamId: Number(e.target.value) })
+              }
+            >
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            className={s.quiet}
+            aria-label={`Remove ${p.name}`}
+            onClick={() => send({ type: "removePlayer", playerId: p.id })}
+          >
+            ✕
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Board({ game, send }: { game: HostView; send: Send }) {
+  const control = game.teams.find((t) => t.id === game.controlTeamId);
+  const rows = game.categories[0]?.cells ?? [];
+  return (
+    <section className={s.boardPanel}>
+      <p className={s.control} style={teamColor(control)}>
+        <b>{control?.name}</b> picks the next clue
+        {game.canUndo && (
+          <button onClick={() => send({ type: "undoRuling" })}>Undo last ruling</button>
+        )}
+      </p>
+      <div className={s.board}>
+        {game.categories.map((c) => (
+          <h3 key={c.title}>{c.title}</h3>
+        ))}
+        {rows.map((_, row) =>
+          game.categories.map((c) => {
+            const cell = c.cells[row]!;
+            return (
+              <button
+                key={cell.clueId}
+                disabled={cell.played}
+                aria-label={`${c.title} for ${money(cell.value)}`}
+                onClick={() => send({ type: "openClue", clueId: cell.clueId })}
+              >
+                {cell.played ? "" : money(cell.value)}
+              </button>
+            );
+          }),
+        )}
+      </div>
+    </section>
+  );
+}
+
+function GameOver({ game, winnerIds }: { game: HostView; winnerIds: number[] }) {
+  const winners = game.teams.filter((t) => winnerIds.includes(t.id)).map((t) => t.name);
+  return (
+    <section className={s.card}>
+      <h2>Game over</h2>
+      <p className={s.big}>
+        {winners.length === 1 ? `${winners[0]} wins` : `Tie: ${winners.join(", ")}`}
+      </p>
+      <p className={s.hint}>
+        Fix a score on the right and the TV updates too. A new game keeps everyone connected.
+      </p>
+    </section>
+  );
+}
+
+function Scores({ game, send }: { game: HostView; send: Send }) {
+  const [editing, setEditing] = useState<number | null>(null);
+  const sorted = [...game.teams].sort((a, b) => b.score - a.score || a.id - b.id);
+  return (
+    <section className={s.card}>
+      <h2>Scores</h2>
+      <ul className={s.scores}>
+        {sorted.map((team) => (
+          <li key={team.id} style={teamColor(team)}>
+            <span>{team.name}</span>
+            {editing === team.id ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const score = Number(new FormData(event.currentTarget).get("score"));
+                  send({ type: "setScore", teamId: team.id, score });
+                  setEditing(null);
+                }}
+              >
+                <input
+                  name="score"
+                  type="number"
+                  step={100}
+                  required
+                  autoFocus
+                  aria-label={`Score for ${team.name}`}
+                  defaultValue={team.score}
+                  onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+                />
+                <button>Save</button>
+              </form>
+            ) : (
+              <button
+                className={s.quiet}
+                title="Change this score"
+                onClick={() => setEditing(team.id)}
+              >
+                {money(team.score)}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function MockControls({ game, send }: { game: HostView; send: Send }) {
+  const clue = game.phase.kind === "clue" ? game.phase.clue : null;
+  const live = clue?.step.kind === "live";
+  return (
+    <section className={s.mock}>
+      <h2>Mock server</h2>
+      <p className={s.hint}>Stands in for phones until they exist.</p>
+      <div className={s.row}>
+        <button onClick={() => send({ type: "mockAddPlayers", count: 1 })}>Add player</button>
+        <button onClick={() => send({ type: "mockAddPlayers", count: 10 })}>Add 10</button>
+      </div>
+      {clue && (
+        <div className={s.row}>
+          <button disabled={!live} onClick={() => send({ type: "mockBuzz", teamId: null })}>
+            Random buzz
+          </button>
+          {game.teams.map((t) => (
+            <button
+              key={t.id}
+              className={s.swatch}
+              style={teamColor(t)}
+              disabled={!live || clue.lockedOutTeamIds.includes(t.id)}
+              onClick={() => send({ type: "mockBuzz", teamId: t.id })}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

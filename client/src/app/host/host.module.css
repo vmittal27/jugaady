@@ -1,0 +1,346 @@
+.page,
+.signIn {
+  --panel: #161b3d;
+  --line: #333b70;
+  --muted: #a9b1da;
+  --good: #35c47a;
+  --bad: #ff6b6b;
+  min-height: 100vh;
+  background: #0a0d24;
+  font: 16px/1.4 system-ui, sans-serif;
+}
+.page {
+  /* Each side scrolls by itself, so the clue controls never leave the screen. */
+  height: 100vh;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 320px;
+  gap: 16px;
+  padding: 16px;
+}
+
+.page button,
+.signIn button {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #232a58;
+  color: #fff;
+  cursor: pointer;
+}
+.page button:hover:enabled {
+  border-color: #8b95d1;
+}
+.page button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.page :focus-visible,
+.signIn :focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.page input,
+.page select,
+.signIn input {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0a0d24;
+  color: #fff;
+}
+.page button.primary,
+.signIn button.primary {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #14100a;
+  font-weight: 600;
+}
+.page button.correct {
+  background: var(--good);
+  border-color: var(--good);
+  color: #04140b;
+  font-weight: 600;
+}
+.page button.danger {
+  background: #d3363a;
+  border-color: #d3363a;
+  font-weight: 600;
+}
+.page button.quiet {
+  padding: 2px 8px;
+  border-color: transparent;
+  background: none;
+}
+
+.signIn {
+  display: grid;
+  place-items: center;
+}
+.signIn form {
+  width: 280px;
+  display: grid;
+  gap: 14px;
+}
+.signIn label {
+  display: grid;
+  gap: 6px;
+}
+.signIn [role="alert"],
+.bad {
+  color: var(--bad);
+}
+.good {
+  color: var(--good);
+}
+.warn {
+  color: #ffc857;
+}
+.hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.header h1 {
+  font: 30px/1 var(--font-category);
+  text-transform: uppercase;
+}
+.spacer {
+  flex: 1;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.main,
+.side {
+  min-height: 0;
+  overflow-y: auto;
+}
+.side {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.card,
+.mock {
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--panel);
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.mock {
+  background: none;
+  border: 1px dashed var(--line);
+}
+.card h2,
+.mock h2 {
+  font-size: 16px;
+}
+details.card {
+  display: block;
+}
+.card summary {
+  cursor: pointer;
+}
+.card summary ~ * {
+  margin-top: 12px;
+}
+.big {
+  font-size: 40px;
+  font-weight: 700;
+}
+
+.lobby {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 16px;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: 1fr auto 28px auto;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.stepper span {
+  text-align: left;
+}
+.stepper button {
+  width: 34px;
+  padding: 4px 0;
+}
+.players {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px;
+}
+.players li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 10px;
+  border-left: 5px solid var(--team, var(--line));
+  background: #0a0d24;
+}
+.players li span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boardPanel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-left: 12px;
+  border-left: 6px solid var(--team);
+  font-size: 20px;
+}
+.control button {
+  margin-left: auto;
+  font-size: 16px;
+}
+.board {
+  flex: 1;
+  display: grid;
+  grid-template: auto repeat(8, minmax(44px, 1fr)) / repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.board h3 {
+  align-self: end;
+  padding: 4px;
+  font-size: 15px;
+  text-align: center;
+}
+.page .board button {
+  padding: 0;
+  background: var(--blue);
+  color: var(--gold);
+  font-size: 22px;
+  font-weight: 700;
+}
+.page .board button:disabled {
+  opacity: 0.35;
+}
+
+.clue {
+  min-height: 100%;
+  padding: 24px;
+  border-radius: 10px;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.clueHeading {
+  color: var(--muted);
+  font-size: 18px;
+}
+.clueText {
+  font-size: 32px;
+  line-height: 1.3;
+}
+.answer {
+  color: var(--gold);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.answer small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.media {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.media p {
+  flex-basis: 100%;
+}
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 76px;
+  margin-top: auto;
+  padding: 0 20px;
+  border-left: 10px solid var(--team, var(--line));
+  background: #0a0d24;
+  font-size: 26px;
+}
+.status output {
+  font-size: 44px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.page .actions button {
+  min-height: 56px;
+  padding: 8px 20px;
+  font-size: 18px;
+}
+.keyButton kbd {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 13px/1.4 system-ui, sans-serif;
+  opacity: 0.7;
+}
+
+.scores {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.scores li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding-left: 10px;
+  border-left: 6px solid var(--team);
+}
+.scores li > button {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.scores form {
+  display: flex;
+  gap: 6px;
+}
+.scores input {
+  width: 96px;
+}
+.page .swatch {
+  border-left: 6px solid var(--team);
+}

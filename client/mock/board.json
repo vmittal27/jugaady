@@ -1,0 +1,70 @@
+{
+  "values": [100, 200, 300, 400, 500, 600, 700, 800],
+  "categories": [
+    {
+      "title": "New Year's Eve",
+      "clues": [
+        { "text": "First lowered in 1907, this drops in Times Square as midnight approaches", "answer": "The ball" },
+        { "text": "This Scottish poet is credited with the words to \"Auld Lang Syne\"", "answer": "Robert Burns" },
+        { "text": "In Spain, tradition calls for eating 12 of these at midnight, one with each chime", "answer": "Grapes" },
+        { "text": "The bubbly poured at midnight is named for a region in this country", "answer": "France" },
+        { "text": "The calendar most of the world uses today is named for this pope", "answer": "Gregory XIII" },
+        { "text": "January is named for this Roman god, who had two faces", "answer": "Janus" },
+        { "text": "It's the Scottish name for New Year's Eve and its celebrations", "answer": "Hogmanay" },
+        { "text": "This Pacific island nation is one of the first to reach midnight, thanks to a date line change in the 1990s", "answer": "Kiribati" }
+      ]
+    },
+    {
+      "title": "Sights & Sounds",
+      "clues": [
+        { "text": "Everyone sings this one at midnight, and nobody knows the words", "answer": "Auld Lang Syne", "media": { "kind": "audio", "src": "/media/tune-1.m4a" } },
+        { "text": "Name this winter tune", "answer": "Jingle Bells", "media": { "kind": "audio", "src": "/media/tune-2.m4a" } },
+        { "text": "Two children's songs share this melody. Name either one", "answer": "\"Twinkle, Twinkle, Little Star\" or the alphabet song", "media": { "kind": "audio", "src": "/media/tune-3.m4a" } },
+        { "text": "This many seconds are left when the video begins", "answer": "10", "media": { "kind": "video", "src": "/media/video-1.mp4" } },
+        { "text": "He wrote this \"Ode to Joy\" melody", "answer": "Ludwig van Beethoven", "media": { "kind": "audio", "src": "/media/tune-4.m4a" } },
+        { "text": "Sinatra asked to be flown here, and to play among the stars", "answer": "The Moon" },
+        { "text": "This piano piece is dedicated to a woman whose identity is still debated", "answer": "\"Für Elise\"", "media": { "kind": "audio", "src": "/media/tune-5.m4a" } },
+        { "text": "This clue has a missing file on purpose, to test the error message", "answer": "No answer needed", "media": { "kind": "audio", "src": "/media/missing.m4a" } }
+      ]
+    },
+    {
+      "title": "At the Movies",
+      "clues": [
+        { "text": "James Cameron's 1997 blockbuster about a doomed ocean liner", "answer": "Titanic" },
+        { "text": "Tom Hanks is the voice of this toy cowboy", "answer": "Woody" },
+        { "text": "This 1977 film takes place \"a long time ago in a galaxy far, far away\"", "answer": "Star Wars" },
+        { "text": "It's the last name of the crime family in \"The Godfather\"", "answer": "Corleone" },
+        { "text": "He directed \"Jaws\", \"E.T.\" and \"Jurassic Park\"", "answer": "Steven Spielberg" },
+        { "text": "This Disney film was the first animated feature nominated for the Best Picture Oscar", "answer": "Beauty and the Beast" },
+        { "text": "In 2020 this South Korean film became the first not in English to win Best Picture", "answer": "Parasite" },
+        { "text": "Jack Torrance takes a job as winter caretaker of this hotel in \"The Shining\"", "answer": "The Overlook Hotel" }
+      ]
+    },
+    {
+      "title": "Food & Drink",
+      "clues": [
+        { "text": "It's the main ingredient in guacamole", "answer": "Avocado" },
+        { "text": "This spirit is the base of a margarita", "answer": "Tequila" },
+        { "text": "Chickpeas and tahini are blended to make this dip", "answer": "Hummus" },
+        { "text": "The name of this Italian coffee dessert means \"pick me up\"", "answer": "Tiramisu" },
+        { "text": "This costly spice comes from the crocus flower", "answer": "Saffron" },
+        { "text": "Sweet, sour, salty, bitter and this, the savory fifth taste", "answer": "Umami" },
+        { "text": "A French 75 mixes champagne, lemon juice, sugar and this spirit", "answer": "Gin" },
+        { "text": "The heat of chili peppers is measured on this scale", "answer": "The Scoville scale" }
+      ]
+    },
+    {
+      "title": "Science-ish",
+      "clues": [
+        { "text": "It's the closest star to Earth", "answer": "The Sun" },
+        { "text": "Au is the chemical symbol for this metal", "answer": "Gold" },
+        { "text": "A typical adult human body has this many bones", "answer": "206" },
+        { "text": "This giant planet has the shortest day in the solar system", "answer": "Jupiter" },
+        { "text": "It's known as the powerhouse of the cell", "answer": "The mitochondrion" },
+        { "text": "He gave the world E = mc²", "answer": "Albert Einstein" },
+        { "text": "They're the only mammals capable of true powered flight", "answer": "Bats" },
+        { "text": "To the nearest hundred thousand, light travels this many kilometers per second", "answer": "300,000" }
+      ]
+    }
+  ]
+}
