@@ -1,15 +1,27 @@
-# Juggardy client
+# Juggardy
 
 ## Run it
 
+You need [Node](https://nodejs.org) and [Rust](https://rustup.rs). Once:
+
 ```
+rustup target add wasm32-unknown-unknown
 npm install
+```
+
+Then, in this folder:
+
+```
 npm run dev
 ```
 
 - Host panel: http://localhost:3000/host (passcode `party`)
 - TV: click **Open TV window** in the host panel
 - Phones: scan the QR code on the TV, or open http://localhost:3000
+
+The first start takes about a minute while the server compiles. The game is saved in
+`server/.wrangler`, so it is still there after a restart. To start clean, click
+**New game** and then **Remove everyone**.
 
 To choose your own passcode:
 
@@ -28,11 +40,16 @@ ipconfig getifaddr en0
 
 The QR code uses whichever address the TV window was opened with.
 
-## Build it
+## Load your own clues
+
+In the lobby, use **Load clues from a file** on the host panel. Copy
+`server/game/sample-board.json` for the format, and keep the real one out of the
+repository. Put any audio or video in `client/public/media`.
+
+## Test it
 
 ```
-npm run build
+npm test
 ```
 
-This writes the static site to `out/`. It connects to a game server at `/ws` on the
-same address.
+After changing `server/game/src/protocol.rs`, run `npm run types`.

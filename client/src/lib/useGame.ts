@@ -21,6 +21,7 @@ function serverUrl() {
 }
 
 const PLAYER_TOKEN_KEY = "juggardy-player-token";
+const PING_EVERY_MS = 5000;
 
 /**
  * Keeps a connection open and holds the latest state from the server. `hello` is
@@ -39,13 +40,17 @@ function useSocket<S>(
     let stopped = false;
     let failures = 0;
     let retry: number | undefined;
+    let awaitingPong = false;
 
     const connect = () => {
       const socket = new WebSocket(serverUrl());
       socketRef.current = socket;
+      awaitingPong = false;
       socket.onopen = () => socket.send(JSON.stringify(hello()));
       socket.onmessage = (event) => {
         if (stopped || socket !== socketRef.current) return;
+        awaitingPong = false;
+        if (event.data === "pong") return;
         const message = JSON.parse(event.data) as ServerMessage;
         if (message.type === "denied") {
           stopped = true;
@@ -68,19 +73,30 @@ function useSocket<S>(
       };
     };
 
-    // A phone that was locked can wake up with a dead connection that still looks
-    // open, so start a new one instead of waiting to find out.
+    const reconnect = () => {
+      clearTimeout(retry);
+      failures = 0;
+      const old = socketRef.current;
+      setConnection("connecting");
+      connect();
+      old?.close();
+    };
+
+    // When Wi-Fi drops, a dead connection can look open for minutes.
+    const heartbeat = window.setInterval(() => {
+      const socket = socketRef.current;
+      if (stopped || socket?.readyState !== WebSocket.OPEN) return;
+      if (awaitingPong) return reconnect();
+      awaitingPong = true;
+      socket.send("ping");
+    }, PING_EVERY_MS);
+
+    // A phone that was locked can wake up with a dead connection too, so start a
+    // new one instead of waiting to find out.
     let hiddenAt = 0;
     const onVisibility = () => {
       if (document.hidden) hiddenAt = Date.now();
-      else if (stateType === "playerState" && Date.now() - hiddenAt > 2000) {
-        clearTimeout(retry);
-        failures = 0;
-        const old = socketRef.current;
-        setConnection("connecting");
-        connect();
-        old?.close();
-      }
+      else if (stateType === "playerState" && Date.now() - hiddenAt > 2000) reconnect();
     };
     document.addEventListener("visibilitychange", onVisibility);
 
@@ -89,6 +105,7 @@ function useSocket<S>(
     return () => {
       stopped = true;
       clearTimeout(retry);
+      clearInterval(heartbeat);
       document.removeEventListener("visibilitychange", onVisibility);
       socketRef.current?.close();
     };
@@ -102,19 +119,18 @@ function useSocket<S>(
   return { connection, snapshot, send };
 }
 
-const tvHello = (): ClientMessage => ({ type: "hello", role: "tv" });
+const tvHello = (): ClientMessage => ({ role: "tv" });
 export const useTvGame = () => useSocket<GameView>(tvHello, "tvState");
 
 export function useHostGame(secret: string | null) {
   const hello = useMemo(
-    () => (secret === null ? null : (): ClientMessage => ({ type: "hello", role: "host", secret })),
+    () => (secret === null ? null : (): ClientMessage => ({ role: "host", secret })),
     [secret],
   );
   return useSocket<HostView>(hello, "hostState");
 }
 
 const playerHello = (): ClientMessage => ({
-  type: "hello",
   role: "player",
   token: localStorage.getItem(PLAYER_TOKEN_KEY),
 });

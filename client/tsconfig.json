@@ -40,7 +40,6 @@
   "include": [
     "next-env.d.ts",
     "src",
-    "mock",
     "next.config.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"

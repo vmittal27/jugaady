@@ -1,0 +1,683 @@
+use std::collections::{BTreeSet, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::board::{Board, CLUE_COUNT, VALUES};
+use crate::protocol::*;
+
+const TEAM_STYLES: [(&str, &str); 10] = [
+    ("Red", "#e5383b"),
+    ("Yellow", "#ffd23f"),
+    ("Green", "#2fbf71"),
+    ("Orange", "#ff8c2b"),
+    ("Purple", "#a26bf0"),
+    ("Pink", "#ff74b1"),
+    ("Teal", "#25c9c9"),
+    ("Silver", "#c3cad6"),
+    ("Lime", "#b5e550"),
+    ("Brown", "#b07a4b"),
+];
+
+/// The whole game. It is saved as JSON after every change.
+///
+/// Times are milliseconds since 1970, and `random` returns numbers in 0..1.
+#[derive(Serialize, Deserialize)]
+pub struct Game {
+    board: Board,
+    board_error: Option<String>,
+    settings: Settings,
+    players: Vec<Player>,
+    teams: Vec<Team>,
+    control_team_id: Option<u32>,
+    stage: Stage,
+    clue: Option<OpenClue>,
+    played: BTreeSet<u32>,
+    undo: Option<Undo>,
+    next_player_id: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+enum Stage {
+    Lobby,
+    Playing,
+    GameOver,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct OpenClue {
+    clue_id: u32,
+    /// Goes up whenever the buzzers reopen, so that late buzzes can be told apart.
+    attempt: u32,
+    locked_out: Vec<u32>,
+    playback: Playback,
+    step: Step,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+enum Step {
+    Live {
+        deadline: Option<Deadline>,
+    },
+    Answering {
+        player_name: String,
+        team_id: u32,
+        deadline: Option<Deadline>,
+        time_up: bool,
+    },
+    Closed {
+        reason: ClosedReason,
+        team_id: Option<u32>,
+        revealed: bool,
+    },
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct Deadline {
+    at: i64,
+    duration_ms: u32,
+}
+
+/// What a ruling changed, and the clue as it was before.
+#[derive(Serialize, Deserialize)]
+struct Undo {
+    team_id: u32,
+    delta: i32,
+    control_team_id: Option<u32>,
+    clue: OpenClue,
+}
+
+impl Deadline {
+    fn after(seconds: u32, now: i64) -> Self {
+        let duration_ms = seconds * 1000;
+        Deadline {
+            at: now + i64::from(duration_ms),
+            duration_ms,
+        }
+    }
+
+    fn view(self, now: i64) -> Timer {
+        let remaining_ms = (self.at - now).clamp(0, self.duration_ms.into()) as u32;
+        Timer {
+            remaining_ms,
+            duration_ms: self.duration_ms,
+        }
+    }
+}
+
+impl OpenClue {
+    fn close(&mut self, reason: ClosedReason, team_id: Option<u32>) {
+        // A correct answer has just been said out loud, so show it straight away.
+        let revealed = reason == ClosedReason::Correct;
+        self.step = Step::Closed {
+            reason,
+            team_id,
+            revealed,
+        };
+        self.playback.playing = false;
+    }
+}
+
+fn pick(count: usize, random: fn() -> f64) -> usize {
+    ((random() * count as f64) as usize).min(count.saturating_sub(1))
+}
+
+impl Game {
+    pub fn new(board: Board) -> Self {
+        Game {
+            board,
+            board_error: None,
+            settings: Settings {
+                team_count: 4,
+                buzz_seconds: 5,
+                answer_seconds: 5,
+            },
+            players: vec![],
+            teams: vec![],
+            control_team_id: None,
+            stage: Stage::Lobby,
+            clue: None,
+            played: BTreeSet::new(),
+            undo: None,
+            next_player_id: 1,
+        }
+    }
+
+    pub fn players(&self) -> &[Player] {
+        &self.players
+    }
+
+    pub fn has_player(&self, id: u32) -> bool {
+        self.player(id).is_some()
+    }
+
+    fn player(&self, id: u32) -> Option<&Player> {
+        self.players.iter().find(|p| p.id == id)
+    }
+
+    fn team(&self, id: u32) -> Option<&Team> {
+        self.teams.iter().find(|t| t.id == id)
+    }
+
+    fn team_mut(&mut self, id: u32) -> Option<&mut Team> {
+        self.teams.iter_mut().find(|t| t.id == id)
+    }
+
+    fn team_size(&self, id: u32) -> usize {
+        self.players
+            .iter()
+            .filter(|p| p.team_id == Some(id))
+            .count()
+    }
+
+    /// Returns the new player's ID, or None if the name is blank.
+    pub fn join(&mut self, name: &str) -> Option<u32> {
+        let name = self.free_name(name, None)?;
+        let id = self.next_player_id;
+        self.next_player_id += 1;
+        let team_id = self
+            .teams
+            .iter()
+            .map(|t| t.id)
+            .min_by_key(|&id| self.team_size(id));
+        self.players.push(Player { id, name, team_id });
+        Some(id)
+    }
+
+    /// Names are fixed once the game starts, so the host and TV stay in step.
+    pub fn rename(&mut self, player_id: u32, name: &str) {
+        if self.stage != Stage::Lobby {
+            return;
+        }
+        let Some(name) = self.free_name(name, Some(player_id)) else {
+            return;
+        };
+        if let Some(player) = self.players.iter_mut().find(|p| p.id == player_id) {
+            player.name = name;
+        }
+    }
+
+    /// Two people called Sam become "Sam" and "Sam 2".
+    fn free_name(&self, wanted: &str, except_id: Option<u32>) -> Option<String> {
+        let shorten = |s: &str, max| {
+            s.chars()
+                .take(max)
+                .collect::<String>()
+                .trim_end()
+                .to_owned()
+        };
+        let tidy = wanted.split_whitespace().collect::<Vec<_>>().join(" ");
+        let base = shorten(&tidy, MAX_NAME_LENGTH);
+        if base.is_empty() {
+            return None;
+        }
+        let taken: HashSet<String> = self
+            .players
+            .iter()
+            .filter(|p| Some(p.id) != except_id)
+            .map(|p| p.name.to_lowercase())
+            .collect();
+        let mut name = base.clone();
+        let mut n = 2;
+        while taken.contains(&name.to_lowercase()) {
+            let suffix = format!(" {n}");
+            name = shorten(&base, MAX_NAME_LENGTH - suffix.len()) + &suffix;
+            n += 1;
+        }
+        Some(name)
+    }
+
+    /// Returns true if this buzz won. The first valid one always does. Call `tick`
+    /// first, so that a buzz after the deadline is too late.
+    pub fn buzz(&mut self, player_id: u32, clue_id: u32, attempt: u32) -> bool {
+        let Some(player) = self.players.iter().find(|p| p.id == player_id) else {
+            return false;
+        };
+        let (Some(team_id), Some(clue)) = (player.team_id, &mut self.clue) else {
+            return false;
+        };
+        if !matches!(clue.step, Step::Live { .. })
+            || (clue.clue_id, clue.attempt) != (clue_id, attempt)
+            || clue.locked_out.contains(&team_id)
+        {
+            return false;
+        }
+        clue.step = Step::Answering {
+            player_name: player.name.clone(),
+            team_id,
+            deadline: None, // the host starts it
+            time_up: false,
+        };
+        clue.playback.playing = false; // so the room can hear the answer
+        true
+    }
+
+    /// When `tick` next has something to do.
+    pub fn next_deadline(&self) -> Option<i64> {
+        match &self.clue.as_ref()?.step {
+            Step::Live { deadline } | Step::Answering { deadline, .. } => deadline.map(|d| d.at),
+            Step::Closed { .. } => None,
+        }
+    }
+
+    /// Applies a timer that has run out. Returns true if one had.
+    pub fn tick(&mut self, now: i64) -> bool {
+        if self.next_deadline().is_none_or(|at| now < at) {
+            return false;
+        }
+        let Some(clue) = &mut self.clue else {
+            return false;
+        };
+        match &mut clue.step {
+            Step::Live { .. } => clue.close(ClosedReason::TimeUp, None),
+            // The host still rules, so an answer in progress can be accepted.
+            Step::Answering {
+                deadline, time_up, ..
+            } => {
+                *deadline = None;
+                *time_up = true;
+            }
+            Step::Closed { .. } => {}
+        }
+        true
+    }
+
+    pub fn handle_tv(&mut self, command: TvCommand) {
+        let (clue_id, error) = match command {
+            TvCommand::MediaEnded { clue_id } => (clue_id, None),
+            TvCommand::MediaError { clue_id, message } => (clue_id, Some(message)),
+        };
+        if let Some(clue) = self.clue.as_mut().filter(|c| c.clue_id == clue_id) {
+            clue.playback.error = error;
+            clue.playback.playing = false;
+        }
+    }
+
+    /// Commands that make no sense right now are ignored. Call `tick` first.
+    pub fn handle_host(&mut self, command: HostCommand, now: i64, random: fn() -> f64) {
+        match command {
+            HostCommand::LoadBoard { json } => {
+                if self.stage == Stage::Lobby {
+                    self.board_error = match Board::parse(&json) {
+                        Ok(board) => {
+                            self.board = board;
+                            None
+                        }
+                        Err(error) => Some(error),
+                    };
+                }
+            }
+
+            HostCommand::UpdateSettings { settings } => {
+                self.settings = Settings {
+                    team_count: settings.team_count.clamp(2, TEAM_STYLES.len() as u32),
+                    buzz_seconds: settings.buzz_seconds.clamp(1, 10),
+                    answer_seconds: settings.answer_seconds.clamp(1, 10),
+                };
+            }
+
+            HostCommand::AssignTeams => self.assign_teams(random),
+
+            HostCommand::MovePlayer { player_id, team_id } => {
+                if self.team(team_id).is_some()
+                    && let Some(player) = self.players.iter_mut().find(|p| p.id == player_id)
+                {
+                    player.team_id = Some(team_id);
+                }
+            }
+
+            HostCommand::RemovePlayer { player_id } => self.players.retain(|p| p.id != player_id),
+
+            HostCommand::RemoveAllPlayers => {
+                if self.stage == Stage::Lobby {
+                    self.players.clear();
+                    self.teams.clear();
+                }
+            }
+
+            HostCommand::StartGame => {
+                if self.stage == Stage::Lobby && !self.teams.is_empty() {
+                    self.stage = Stage::Playing;
+                    self.control_team_id = Some(self.teams[pick(self.teams.len(), random)].id);
+                }
+            }
+
+            HostCommand::OpenClue { clue_id } => {
+                if self.stage == Stage::Playing
+                    && self.clue.is_none()
+                    && self.board.find(clue_id).is_some()
+                    && !self.played.contains(&clue_id)
+                {
+                    self.undo = None;
+                    self.clue = Some(OpenClue {
+                        clue_id,
+                        attempt: 1,
+                        locked_out: vec![],
+                        playback: Playback {
+                            playing: false,
+                            restarts: 0,
+                            error: None,
+                        },
+                        step: Step::Live { deadline: None },
+                    });
+                }
+            }
+
+            HostCommand::StartTimer => match self.clue.as_mut().map(|c| &mut c.step) {
+                Some(Step::Live {
+                    deadline: deadline @ None,
+                }) => {
+                    *deadline = Some(Deadline::after(self.settings.buzz_seconds, now));
+                }
+                Some(Step::Answering {
+                    deadline: deadline @ None,
+                    time_up,
+                    ..
+                }) => {
+                    *deadline = Some(Deadline::after(self.settings.answer_seconds, now));
+                    *time_up = false;
+                }
+                _ => {}
+            },
+
+            HostCommand::Judge { correct } => self.judge(correct),
+            HostCommand::UndoRuling => self.undo_ruling(),
+
+            HostCommand::SkipClue => {
+                if let Some(clue) = &mut self.clue
+                    && matches!(clue.step, Step::Live { .. })
+                {
+                    clue.close(ClosedReason::Skipped, None);
+                }
+            }
+
+            HostCommand::PutBackClue => {
+                self.clue
+                    .take_if(|c| matches!(c.step, Step::Live { .. }) && c.locked_out.is_empty());
+            }
+
+            HostCommand::RevealAnswer => {
+                if let Some(Step::Closed { revealed, .. }) = self.clue.as_mut().map(|c| &mut c.step)
+                {
+                    *revealed = true;
+                }
+            }
+
+            HostCommand::BackToBoard => {
+                if let Some(clue) = self.clue.take_if(|c| matches!(c.step, Step::Closed { .. })) {
+                    self.played.insert(clue.clue_id);
+                    if self.played.len() == CLUE_COUNT {
+                        self.stage = Stage::GameOver;
+                    }
+                }
+            }
+
+            HostCommand::MediaControl { action } => {
+                if let Some(clue) = &mut self.clue
+                    && self
+                        .board
+                        .find(clue.clue_id)
+                        .is_some_and(|f| f.clue.media.is_some())
+                {
+                    clue.playback.error = None;
+                    clue.playback.playing = action != MediaAction::Pause;
+                    if action == MediaAction::Restart {
+                        clue.playback.restarts += 1;
+                    }
+                }
+            }
+
+            HostCommand::SetScore { team_id, score } => {
+                if let Some(team) = self.team_mut(team_id) {
+                    team.score = score;
+                }
+            }
+
+            HostCommand::EndGame => {
+                if self.stage == Stage::Playing {
+                    self.clue = None;
+                    self.undo = None;
+                    self.stage = Stage::GameOver;
+                }
+            }
+
+            HostCommand::NewGame => {
+                self.stage = Stage::Lobby;
+                self.clue = None;
+                self.undo = None;
+                self.control_team_id = None;
+                self.teams.clear();
+                self.played.clear();
+                for player in &mut self.players {
+                    player.team_id = None;
+                }
+            }
+
+            // Fake players belong to the server, not the rules.
+            HostCommand::AddTestPlayers { .. } | HostCommand::TestBuzz { .. } => {}
+        }
+    }
+
+    fn assign_teams(&mut self, random: fn() -> f64) {
+        let count = self.settings.team_count as usize;
+        if self.stage != Stage::Lobby || self.players.len() < count {
+            return;
+        }
+        self.teams = (1..)
+            .zip(&TEAM_STYLES[..count])
+            .map(|(id, (name, color))| Team {
+                id,
+                name: name.to_string(),
+                color: color.to_string(),
+                score: 0,
+            })
+            .collect();
+        let mut order: Vec<usize> = (0..self.players.len()).collect();
+        for i in (1..order.len()).rev() {
+            order.swap(i, pick(i + 1, random));
+        }
+        for (i, player) in order.into_iter().enumerate() {
+            self.players[player].team_id = Some(self.teams[i % count].id);
+        }
+    }
+
+    fn judge(&mut self, correct: bool) {
+        let Some(clue) = &mut self.clue else { return };
+        let Step::Answering { team_id, .. } = clue.step else {
+            return;
+        };
+        let Some(value) = self.board.find(clue.clue_id).map(|f| f.value) else {
+            return;
+        };
+        let Some(team) = self.teams.iter_mut().find(|t| t.id == team_id) else {
+            return;
+        };
+        let delta = if correct { value } else { -value };
+        self.undo = Some(Undo {
+            team_id,
+            delta,
+            control_team_id: self.control_team_id,
+            clue: clue.clone(),
+        });
+        team.score += delta;
+        if correct {
+            self.control_team_id = Some(team_id);
+            clue.close(ClosedReason::Correct, Some(team_id));
+            return;
+        }
+        clue.locked_out.push(team_id);
+        let anyone_left = self
+            .players
+            .iter()
+            .filter_map(|p| p.team_id)
+            .any(|team_id| !clue.locked_out.contains(&team_id));
+        if anyone_left {
+            clue.attempt += 1;
+            clue.step = Step::Live { deadline: None };
+        } else {
+            clue.close(ClosedReason::AllMissed, None);
+        }
+    }
+
+    fn undo_ruling(&mut self) {
+        let Some(Undo {
+            team_id,
+            delta,
+            control_team_id,
+            mut clue,
+        }) = self.undo.take()
+        else {
+            return;
+        };
+        if let Some(team) = self.team_mut(team_id) {
+            team.score -= delta;
+        }
+        self.control_team_id = control_team_id;
+        // Attempts only go up, so buzzes sent before the undo stay stale.
+        let current = self.clue.as_ref().map_or(0, |c| c.attempt);
+        clue.attempt = clue.attempt.max(current) + 1;
+        if let Step::Answering { deadline, .. } = &mut clue.step {
+            *deadline = None;
+        }
+        self.played.remove(&clue.clue_id);
+        self.clue = Some(clue);
+        self.stage = Stage::Playing;
+    }
+
+    fn phase_view(&self, for_host: bool, now: i64) -> Phase {
+        match self.stage {
+            Stage::Lobby => return Phase::Lobby,
+            Stage::GameOver => {
+                let best = self.teams.iter().map(|t| t.score).max();
+                let winners = self.teams.iter().filter(|t| Some(t.score) == best);
+                return Phase::GameOver {
+                    winner_team_ids: winners.map(|t| t.id).collect(),
+                };
+            }
+            Stage::Playing => {}
+        }
+        let Some(open) = &self.clue else {
+            return Phase::Board;
+        };
+        let Some(found) = self.board.find(open.clue_id) else {
+            return Phase::Board;
+        };
+        let show_answer = for_host || matches!(open.step, Step::Closed { revealed: true, .. });
+        let timer = |deadline: &Option<Deadline>| deadline.map(|d| d.view(now));
+        Phase::Clue {
+            clue: ActiveClue {
+                clue_id: open.clue_id,
+                category: found.category.title.clone(),
+                value: found.value,
+                text: found.clue.text.clone(),
+                answer: show_answer.then(|| found.clue.answer.clone()),
+                media: found.clue.media.clone(),
+                playback: open.playback.clone(),
+                locked_out_team_ids: open.locked_out.clone(),
+                step: match &open.step {
+                    Step::Live { deadline } => ClueStep::Live {
+                        attempt: open.attempt,
+                        timer: timer(deadline),
+                    },
+                    Step::Answering {
+                        player_name,
+                        team_id,
+                        deadline,
+                        time_up,
+                    } => ClueStep::Answering {
+                        player_name: player_name.clone(),
+                        team_id: *team_id,
+                        timer: timer(deadline),
+                        time_up: *time_up,
+                    },
+                    Step::Closed {
+                        reason,
+                        team_id,
+                        revealed,
+                    } => ClueStep::Closed {
+                        reason: reason.clone(),
+                        team_id: *team_id,
+                        revealed: *revealed,
+                    },
+                },
+            },
+        }
+    }
+
+    fn view(&self, for_host: bool, now: i64) -> GameView {
+        let rows = VALUES.len() as u32;
+        GameView {
+            categories: (0..)
+                .zip(&self.board.categories)
+                .map(|(column, category)| Category {
+                    title: category.title.clone(),
+                    cells: (column * rows..)
+                        .zip(VALUES)
+                        .map(|(clue_id, value)| Cell {
+                            clue_id,
+                            value,
+                            played: self.played.contains(&clue_id),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            teams: self.teams.clone(),
+            players: self.players.clone(),
+            control_team_id: self.control_team_id,
+            phase: self.phase_view(for_host, now),
+        }
+    }
+
+    pub fn tv_view(&self, now: i64) -> GameView {
+        self.view(false, now)
+    }
+
+    pub fn host_view(&self, now: i64, tv_connected: bool, test_players: bool) -> HostView {
+        HostView {
+            game: self.view(true, now),
+            settings: self.settings.clone(),
+            tv_connected,
+            can_undo: self.undo.is_some(),
+            board_error: self.board_error.clone(),
+            test_players,
+        }
+    }
+
+    pub fn player_view(&self, player_id: Option<u32>) -> PlayerView {
+        let me = player_id.and_then(|id| self.player(id));
+        PlayerView {
+            me: me.map(|me| Me {
+                name: me.name.clone(),
+                team: me.team_id.and_then(|id| self.team(id)).cloned(),
+                teammates: self
+                    .players
+                    .iter()
+                    .filter(|p| p.team_id.is_some() && p.team_id == me.team_id && p.id != me.id)
+                    .map(|p| p.name.clone())
+                    .collect(),
+            }),
+            phase: self.player_phase(me.and_then(|me| me.team_id)),
+        }
+    }
+
+    fn player_phase(&self, my_team_id: Option<u32>) -> PlayerPhase {
+        if self.stage == Stage::Lobby {
+            return PlayerPhase::Lobby;
+        }
+        let Some(clue) = &self.clue else {
+            return PlayerPhase::Waiting;
+        };
+        match &clue.step {
+            Step::Answering { team_id, .. } => match self.team(*team_id) {
+                Some(team) => PlayerPhase::Answering { team: team.clone() },
+                None => PlayerPhase::Waiting,
+            },
+            Step::Live { .. } if my_team_id.is_some_and(|id| !clue.locked_out.contains(&id)) => {
+                PlayerPhase::Live {
+                    clue_id: clue.clue_id,
+                    attempt: clue.attempt,
+                }
+            }
+            _ => PlayerPhase::Waiting,
+        }
+    }
+}

@@ -3,12 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n mock,next \"npm:dev:mock\" \"npm:dev:next\"",
+    "dev": "concurrently -k -n server,next \"npm:dev:server\" \"npm:dev:next\"",
     "dev:next": "next dev",
-    "dev:mock": "node --watch-path=mock mock/server.ts",
-    "build": "next build",
+    "dev:server": "mkdir -p out && wrangler dev --cwd ../server --ip 0.0.0.0 --port 8787 --var HOST_SECRET:${HOST_SECRET:-party} --var TEST_PLAYERS:true",
+    "types": "rm -rf src/lib/generated && cd ../server && cargo test -q -p juggardy-game export_bindings",
+    "build": "npm run types && next build",
+    "deploy": "npm run build && wrangler deploy --cwd ../server",
     "typecheck": "tsc --noEmit",
-    "test": "node --test mock/*.test.ts src/app/tv/*.test.ts"
+    "test": "node --test src/app/tv/*.test.ts && cd ../server && cargo test -q -p juggardy-game"
   },
   "dependencies": {
     "@fontsource/anton": "^6.0.0",
@@ -24,9 +26,8 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/ws": "^8.18.2",
     "concurrently": "^10.1.0",
     "typescript": "^7.1.2",
-    "ws": "^8.23.4"
+    "wrangler": "^4.177.0"
   }
 }

@@ -1,58 +1,56 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Game } from "../../../mock/game.ts";
-import type { HostCommand } from "../../lib/protocol.ts";
+import type { ClueStep, Phase } from "../../lib/protocol.ts";
 import { soundFor } from "./sounds.ts";
 
-function setUp() {
-  const clock = { now: 0 };
-  const board = { values: [100], categories: [{ title: "T", clues: [{ text: "?", answer: "!" }] }] };
-  const game = new Game(board, () => clock.now);
-  for (const name of ["A", "B"]) game.join(name);
-  const heard = (change: () => void) => {
-    const before = game.tvView().phase;
-    change();
-    return soundFor(before, game.tvView().phase);
-  };
-  const run = (command: HostCommand) => heard(() => game.handle(command));
-  const buzz = (teamId: number) =>
-    heard(() => {
-      game.buzz(game.players.find((p) => p.teamId === teamId)!.id, 0, game.clue!.attempt);
-    });
-  const wait = (ms: number) =>
-    heard(() => {
-      clock.now += ms;
-      game.tick();
-    });
-  run({ type: "updateSettings", settings: { teamCount: 2, buzzSeconds: 5, answerSeconds: 5 } });
-  run({ type: "assignTeams" });
-  run({ type: "startGame" });
-  assert.equal(run({ type: "openClue", clueId: 0 }), null);
-  return { run, buzz, wait };
-}
+const clue = (step: ClueStep, lockedOutTeamIds: number[] = [], clueId = 0): Phase => ({
+  kind: "clue",
+  clue: {
+    clueId,
+    category: "T",
+    value: 100,
+    text: "?",
+    answer: null,
+    media: null,
+    playback: { playing: false, restarts: 0, error: null },
+    lockedOutTeamIds,
+    step,
+  },
+});
+const timer = { remainingMs: 5000, durationMs: 5000 };
+const live: ClueStep = { kind: "live", attempt: 1, timer: null };
+const answering: ClueStep = {
+  kind: "answering",
+  playerName: "A",
+  teamId: 1,
+  timer: null,
+  timeUp: false,
+};
+const closed = (reason: "timeUp" | "skipped" | "correct"): ClueStep => ({
+  kind: "closed",
+  reason,
+  teamId: null,
+  revealed: false,
+});
 
-test("a winning buzz plays the buzz sound, and a losing one is silent", () => {
-  const { buzz } = setUp();
-  assert.equal(buzz(1), "buzz");
-  assert.equal(buzz(2), null);
+test("a winning buzz plays the buzz sound", () => {
+  assert.equal(soundFor(clue(live), clue(answering)), "buzz");
+  assert.equal(soundFor(clue(answering), clue(answering)), null);
 });
 
 test("both timers play the time's-up sound once", () => {
-  const { run, buzz, wait } = setUp();
-  buzz(1);
-  assert.equal(run({ type: "startTimer" }), null);
-  assert.equal(wait(5000), "times-up");
-  assert.equal(wait(5000), null);
-  assert.equal(run({ type: "judge", correct: false }), null);
-  assert.equal(run({ type: "startTimer" }), null);
-  assert.equal(wait(5000), "times-up");
+  const late: ClueStep = { ...answering, timeUp: true };
+  assert.equal(soundFor(clue(live), clue({ ...live, timer })), null);
+  assert.equal(soundFor(clue({ ...live, timer }), clue(closed("timeUp"))), "times-up");
+  assert.equal(soundFor(clue({ ...answering, timer }), clue(late)), "times-up");
+  assert.equal(soundFor(clue(late), clue(late)), null);
 });
 
-test("rulings, undo and skipping are silent", () => {
-  const { run, buzz } = setUp();
-  buzz(1);
-  assert.equal(run({ type: "judge", correct: false }), null);
-  assert.equal(run({ type: "undoRuling" }), null);
-  assert.equal(run({ type: "judge", correct: false }), null);
-  assert.equal(run({ type: "skipClue" }), null);
+test("rulings, undo, skipping and changing clue are silent", () => {
+  assert.equal(soundFor(clue(answering), clue(live, [1])), null);
+  assert.equal(soundFor(clue(live, [1]), clue(answering)), null, "undoing a miss");
+  assert.equal(soundFor(clue(answering), clue(closed("correct"))), null);
+  assert.equal(soundFor(clue(live), clue(closed("skipped"))), null);
+  assert.equal(soundFor(clue(live), clue(answering, [], 1)), null);
+  assert.equal(soundFor({ kind: "board" }, clue(live)), null);
 });

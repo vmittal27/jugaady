@@ -55,7 +55,7 @@ export function Host() {
             <Players game={game} send={send} />
           </details>
         )}
-        {game.mock && <MockControls game={game} send={send} />}
+        {game.testPlayers && <TestPlayers game={game} send={send} />}
       </aside>
     </main>
   );
@@ -138,6 +138,7 @@ function Lobby({ game, send }: { game: HostView; send: Send }) {
     <div className={s.lobby}>
       <section className={s.card}>
         <h2>Setup</h2>
+        <ClueFile game={game} send={send} />
         <Stepper
           label="Teams"
           value={settings.teamCount}
@@ -171,7 +172,42 @@ function Lobby({ game, send }: { game: HostView; send: Send }) {
       <section className={s.card}>
         <h2>{count(players.length, "player")}</h2>
         <Players game={game} send={send} />
+        {players.length > 0 && (
+          <ConfirmButton
+            label="Remove everyone"
+            confirm="Remove all players"
+            onConfirm={() => send({ type: "removeAllPlayers" })}
+          />
+        )}
       </section>
+    </div>
+  );
+}
+
+function ClueFile({ game, send }: { game: HostView; send: Send }) {
+  return (
+    <div className={s.clueFile}>
+      <p>
+        Categories: <b>{game.categories.map((c) => c.title).join(", ")}</b>
+      </p>
+      <label>
+        Load clues from a file
+        <input
+          type="file"
+          accept=".json"
+          onChange={async (event) => {
+            const input = event.currentTarget;
+            const json = await input.files?.[0]?.text();
+            input.value = ""; // so the same file can be picked again after a fix
+            if (json !== undefined) send({ type: "loadBoard", json });
+          }}
+        />
+      </label>
+      {game.boardError && (
+        <p role="alert" className={s.bad}>
+          Those clues were not loaded. {game.boardError}
+        </p>
+      )}
     </div>
   );
 }
@@ -311,20 +347,20 @@ function Scores({ game, send }: { game: HostView; send: Send }) {
   );
 }
 
-function MockControls({ game, send }: { game: HostView; send: Send }) {
+function TestPlayers({ game, send }: { game: HostView; send: Send }) {
   const clue = game.phase.kind === "clue" ? game.phase.clue : null;
   const live = clue?.step.kind === "live";
   return (
-    <section className={s.mock}>
-      <h2>Mock server</h2>
-      <p className={s.hint}>Fake players, for testing without a room full of phones.</p>
+    <section className={s.testing}>
+      <h2>Fake players</h2>
+      <p className={s.hint}>For testing without a room full of phones. Only shown in development.</p>
       <div className={s.row}>
-        <button onClick={() => send({ type: "mockAddPlayers", count: 1 })}>Add player</button>
-        <button onClick={() => send({ type: "mockAddPlayers", count: 10 })}>Add 10</button>
+        <button onClick={() => send({ type: "addTestPlayers", count: 1 })}>Add player</button>
+        <button onClick={() => send({ type: "addTestPlayers", count: 10 })}>Add 10</button>
       </div>
       {clue && (
         <div className={s.row}>
-          <button disabled={!live} onClick={() => send({ type: "mockBuzz", teamId: null })}>
+          <button disabled={!live} onClick={() => send({ type: "testBuzz", teamId: null })}>
             Random buzz
           </button>
           {game.teams.map((t) => (
@@ -333,7 +369,7 @@ function MockControls({ game, send }: { game: HostView; send: Send }) {
               className={s.swatch}
               style={teamColor(t)}
               disabled={!live || clue.lockedOutTeamIds.includes(t.id)}
-              onClick={() => send({ type: "mockBuzz", teamId: t.id })}
+              onClick={() => send({ type: "testBuzz", teamId: t.id })}
             >
               {t.name}
             </button>

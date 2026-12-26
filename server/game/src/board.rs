@@ -1,0 +1,94 @@
+use serde::{Deserialize, Serialize};
+
+use crate::protocol::Media;
+
+pub const CATEGORIES: usize = 5;
+pub const VALUES: [i32; 8] = [100, 200, 300, 400, 500, 600, 700, 800];
+pub const CLUE_COUNT: usize = CATEGORIES * VALUES.len();
+
+// Unknown fields are errors so that a typo in a clue file is not silently ignored.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Board {
+    pub categories: Vec<Category>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Category {
+    pub title: String,
+    /// From the lowest value to the highest.
+    pub clues: Vec<Clue>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Clue {
+    pub text: String,
+    pub answer: String,
+    #[serde(default)]
+    pub media: Option<Media>,
+}
+
+pub struct Found<'a> {
+    pub category: &'a Category,
+    pub clue: &'a Clue,
+    pub value: i32,
+}
+
+impl Board {
+    pub fn sample() -> Self {
+        Self::parse(include_str!("../sample-board.json")).expect("the sample board is valid")
+    }
+
+    /// Reads a clue file. The error is written for the host to read.
+    pub fn parse(json: &str) -> Result<Self, String> {
+        let board: Board = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        if board.categories.len() != CATEGORIES {
+            return Err(format!(
+                "There are {} categories, but the board needs {CATEGORIES}.",
+                board.categories.len()
+            ));
+        }
+        for category in &board.categories {
+            let title = &category.title;
+            if category.clues.len() != VALUES.len() {
+                return Err(format!(
+                    "\"{title}\" has {} clues, but needs {}.",
+                    category.clues.len(),
+                    VALUES.len()
+                ));
+            }
+            for (clue, value) in category.clues.iter().zip(VALUES) {
+                if clue.text.trim().is_empty() || clue.answer.trim().is_empty() {
+                    return Err(format!(
+                        "\"{title}\" for ${value} has a blank clue or answer."
+                    ));
+                }
+                if let Some(media) = &clue.media
+                    && !media.src.starts_with("/media/")
+                {
+                    return Err(format!(
+                        "\"{title}\" for ${value} has the file \"{}\", which should start with \"/media/\".",
+                        media.src
+                    ));
+                }
+            }
+        }
+        Ok(board)
+    }
+
+    /// Clue IDs count down each category in turn: the first is 0-7, the second 8-15...
+    pub fn find(&self, clue_id: u32) -> Option<Found<'_>> {
+        let (column, row) = (
+            clue_id as usize / VALUES.len(),
+            clue_id as usize % VALUES.len(),
+        );
+        let category = self.categories.get(column)?;
+        Some(Found {
+            category,
+            clue: category.clues.get(row)?,
+            value: VALUES[row],
+        })
+    }
+}

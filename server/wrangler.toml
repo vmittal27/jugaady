@@ -1,0 +1,19 @@
+name = "juggardy"
+main = "build/index.js"
+compatibility_date = "2026-12-01"
+send_metrics = false
+
+[build]
+command = "cargo install -q --locked --root target worker-build@0.10.0 && target/bin/worker-build --release"
+watch_dir = ["src", "game"]
+
+[assets]
+directory = "../client/out"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
