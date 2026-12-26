@@ -183,3 +183,65 @@ test("ending early picks the leader, even with negative scores", () => {
   assert.ok(phase.kind === "gameOver");
   assert.deepEqual(phase.winnerTeamIds, [2]);
 });
+
+test("names are tidied, shortened and made unique", () => {
+  const game = new Game(board);
+  const name = (wanted: string) => game.join(wanted)?.name;
+  assert.equal(name("  Sam   Lee "), "Sam Lee");
+  assert.equal(name("sam lee"), "sam lee 2");
+  assert.equal(name("   "), undefined);
+  assert.equal(name("A name that is far too long"), "A name that is f");
+  assert.equal(name("A name that is far too long"), "A name that is 2");
+  game.rename(1, "SAM LEE");
+  assert.equal(game.players[0]?.name, "SAM LEE", "your own name does not count as taken");
+});
+
+test("names are fixed once the game starts", () => {
+  const { game } = setUp();
+  game.rename(1, "New");
+  assert.equal(game.players[0]?.name, "P0");
+});
+
+test("phones see which team is up, and only teams still in can buzz", () => {
+  const { game, buzz } = setUp({ teams: 3 });
+  const [winner, teammate] = game.players.filter((p) => p.teamId === 1);
+  const other = game.players.find((p) => p.teamId === 2)!;
+  const seen = () =>
+    [winner!, teammate!, other].map((p) => {
+      const { phase } = game.playerView(p.id);
+      return phase.kind === "answering" ? phase.team.name : phase.kind;
+    });
+  assert.deepEqual(seen(), ["waiting", "waiting", "waiting"]);
+  game.handle({ type: "openClue", clueId: 1 });
+  assert.deepEqual(seen(), ["live", "live", "live"]);
+  buzz(1);
+  assert.deepEqual(seen(), ["Red", "Red", "Red"]);
+  game.handle({ type: "judge", correct: false });
+  assert.deepEqual(seen(), ["waiting", "waiting", "live"]);
+  buzz(2);
+  assert.deepEqual(seen(), ["Yellow", "Yellow", "Yellow"]);
+  game.handle({ type: "judge", correct: true });
+  assert.deepEqual(seen(), ["waiting", "waiting", "waiting"]);
+});
+
+test("a removed player is sent back to the join screen", () => {
+  const { game } = setUp();
+  assert.equal(game.playerView(1).me?.name, "P0");
+  game.handle({ type: "removePlayer", playerId: 1 });
+  assert.equal(game.playerView(1).me, null);
+});
+
+test("phones never get the clue or its answer", () => {
+  const { game, buzz } = setUp();
+  const { text, answer } = board.categories[2]!.clues[7]!;
+  const check = () => {
+    const sent = JSON.stringify(game.players.map((p) => game.playerView(p.id)));
+    assert.ok(!sent.includes(answer) && !sent.includes(text));
+  };
+  game.handle({ type: "openClue", clueId: 23 });
+  check();
+  buzz(1);
+  check();
+  game.handle({ type: "judge", correct: true });
+  check();
+});

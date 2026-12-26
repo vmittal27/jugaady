@@ -317,7 +317,7 @@ function MockControls({ game, send }: { game: HostView; send: Send }) {
   return (
     <section className={s.mock}>
       <h2>Mock server</h2>
-      <p className={s.hint}>Stands in for phones until they exist.</p>
+      <p className={s.hint}>Fake players, for testing without a room full of phones.</p>
       <div className={s.row}>
         <button onClick={() => send({ type: "mockAddPlayers", count: 1 })}>Add player</button>
         <button onClick={() => send({ type: "mockAddPlayers", count: 10 })}>Add 10</button>

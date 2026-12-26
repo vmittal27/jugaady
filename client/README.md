@@ -9,6 +9,7 @@ npm run dev
 
 - Host panel: http://localhost:3000/host (passcode `party`)
 - TV: click **Open TV window** in the host panel
+- Phones: scan the QR code on the TV, or open http://localhost:3000
 
 To choose your own passcode:
 

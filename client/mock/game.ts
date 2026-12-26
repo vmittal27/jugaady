@@ -1,6 +1,7 @@
 // The game rules, with no networking. This stands in for the Rust rules library
 // and is the reference for it: game.test.ts describes the expected behavior.
 
+import { MAX_NAME_LENGTH } from "../src/lib/protocol.ts";
 import type {
   ClosedReason,
   GameView,
@@ -9,6 +10,8 @@ import type {
   Media,
   Phase,
   Player,
+  PlayerPhase,
+  PlayerView,
   Settings,
   Team,
   Timer,
@@ -115,10 +118,35 @@ export class Game {
     return sizes.sort((a, b) => a.size - b.size)[0]?.id ?? null;
   }
 
-  join(name: string): Player {
-    const player = { id: this.nextPlayerId++, name, teamId: this.smallestTeamId() };
+  /** Returns null if the name is blank. Two people called Sam become "Sam" and "Sam 2". */
+  join(name: string): Player | null {
+    const free = this.freeName(name);
+    if (!free) return null;
+    const player = { id: this.nextPlayerId++, name: free, teamId: this.smallestTeamId() };
     this.players.push(player);
     return player;
+  }
+
+  /** Names are fixed once the game starts, so the host and TV stay in step. */
+  rename(playerId: number, name: string) {
+    const player = this.players.find((p) => p.id === playerId);
+    const free = this.stage === "lobby" && this.freeName(name, playerId);
+    if (player && free) player.name = free;
+  }
+
+  private freeName(wanted: string, exceptId?: number): string | null {
+    const tidy = (s: string, max: number) => [...s].slice(0, max).join("").trim();
+    const base = tidy(wanted.replace(/\s+/g, " ").trim(), MAX_NAME_LENGTH);
+    if (!base) return null;
+    const taken = new Set(
+      this.players.filter((p) => p.id !== exceptId).map((p) => p.name.toLowerCase()),
+    );
+    let name = base;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) {
+      const suffix = ` ${n}`;
+      name = tidy(base, MAX_NAME_LENGTH - suffix.length) + suffix;
+    }
+    return name;
   }
 
   /** Returns true if this buzz won. The first valid one always does. */
@@ -403,6 +431,40 @@ export class Game {
       controlTeamId: this.controlTeamId,
       phase: this.phaseView(forHost),
     };
+  }
+
+  playerView(playerId: number | null): PlayerView {
+    const me = this.players.find((p) => p.id === playerId);
+    const team = (id: number | null) => {
+      const found = this.teams.find((t) => t.id === id);
+      return found ? { ...found } : null;
+    };
+    return {
+      me: me
+        ? {
+            name: me.name,
+            team: team(me.teamId),
+            teammates: this.players
+              .filter((p) => p.teamId !== null && p.teamId === me.teamId && p.id !== me.id)
+              .map((p) => p.name),
+          }
+        : null,
+      phase: this.playerPhase(me, team),
+    };
+  }
+
+  private playerPhase(me: Player | undefined, team: (id: number | null) => Team | null): PlayerPhase {
+    const phase = this.phaseView(false);
+    if (phase.kind === "lobby") return { kind: "lobby" };
+    if (phase.kind !== "clue") return { kind: "waiting" };
+    const { clueId, lockedOutTeamIds, step } = phase.clue;
+    if (step.kind === "answering") {
+      return { kind: "answering", team: team(step.teamId)! };
+    }
+    const canBuzz = me?.teamId != null && !lockedOutTeamIds.includes(me.teamId);
+    return step.kind === "live" && canBuzz
+      ? { kind: "live", clueId, attempt: step.attempt }
+      : { kind: "waiting" };
   }
 
   tvView(): GameView {

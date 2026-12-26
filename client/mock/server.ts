@@ -1,6 +1,8 @@
-// Stand-in for the Rust game server: same messages, plus fake players.
+// Stand-in for the Rust game server: same messages, plus fake players. Real phones
+// can join too.
 // Nothing is saved, so restarting it starts a new game.
 
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { WebSocketServer, type WebSocket } from "ws";
 import { Game, type Board } from "./game.ts";
@@ -19,6 +21,9 @@ const board: Board = JSON.parse(readFileSync(new URL("./board.json", import.meta
 const game = new Game(board);
 const hosts = new Set<WebSocket>();
 const tvs = new Set<WebSocket>();
+/** Each phone's player, or null if it has not joined yet. */
+const phones = new Map<WebSocket, number | null>();
+const tokens = new Map<string, number>();
 let timeout: NodeJS.Timeout | undefined;
 
 function addPlayers(count: number) {
@@ -31,8 +36,10 @@ function addPlayers(count: number) {
 function fakeBuzz(teamId: number | null) {
   const clue = game.clue;
   if (!clue) return;
+  const real = new Set(tokens.values());
   const eligible = game.players.filter(
     (p) =>
+      !real.has(p.id) &&
       p.teamId !== null &&
       !clue.lockedOut.includes(p.teamId) &&
       (teamId === null || p.teamId === teamId),
@@ -48,6 +55,9 @@ function broadcast() {
   const tvState = game.tvView();
   for (const socket of hosts) send(socket, { type: "hostState", state: hostState });
   for (const socket of tvs) send(socket, { type: "tvState", state: tvState });
+  for (const [socket, playerId] of phones) {
+    send(socket, { type: "playerState", state: game.playerView(playerId) });
+  }
 
   clearTimeout(timeout);
   const at = game.nextDeadline();
@@ -62,11 +72,36 @@ function broadcast() {
   }
 }
 
+function join(socket: WebSocket, name: string) {
+  const playerId = phones.get(socket);
+  if (playerId != null && game.players.some((p) => p.id === playerId)) {
+    return game.rename(playerId, name);
+  }
+  const player = game.join(name);
+  if (!player) return;
+  const token = randomUUID();
+  tokens.set(token, player.id);
+  phones.set(socket, player.id);
+  send(socket, { type: "joined", token });
+}
+
 function handle(socket: WebSocket, message: ClientMessage) {
   if (message.type === "hello") {
     if (message.role === "tv") tvs.add(socket);
+    else if (message.role === "player") {
+      phones.set(socket, tokens.get(message.token ?? "") ?? null);
+      // Only this phone has anything new to show.
+      const state = game.playerView(phones.get(socket)!);
+      return send(socket, { type: "playerState", state });
+    }
     else if (message.secret === SECRET) hosts.add(socket);
     else return send(socket, { type: "denied" });
+  } else if (message.type === "join" || message.type === "buzz") {
+    const playerId = phones.get(socket);
+    if (playerId === undefined) return;
+    if (message.type === "join") join(socket, String(message.name));
+    // Losing buzzes change nothing, so nobody needs to hear about them.
+    else if (playerId === null || !game.buzz(playerId, message.clueId, message.attempt)) return;
   } else if (message.type === "mediaEnded" || message.type === "mediaError") {
     if (!tvs.has(socket)) return;
     game.mediaStopped(message.clueId, message.type === "mediaError" ? message.message : null);
@@ -92,6 +127,7 @@ server.on("connection", (socket) => {
   });
   socket.on("close", () => {
     hosts.delete(socket);
+    phones.delete(socket);
     if (tvs.delete(socket)) broadcast();
   });
 });

@@ -1,7 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { ClientMessage, GameView, HostView, ServerMessage, Timer } from "./protocol";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+  ClientMessage,
+  GameView,
+  HostView,
+  PlayerView,
+  ServerMessage,
+  Timer,
+} from "./protocol";
 
 export type Connection = "connecting" | "online" | "denied";
 
@@ -13,14 +20,22 @@ function serverUrl() {
   return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 }
 
-function useSocket<S>(hello: ClientMessage | null, stateType: "hostState" | "tvState") {
+const PLAYER_TOKEN_KEY = "juggardy-player-token";
+
+/**
+ * Keeps a connection open and holds the latest state from the server. `hello` is
+ * called on every connection and must keep the same identity between renders.
+ */
+function useSocket<S>(
+  hello: (() => ClientMessage) | null,
+  stateType: "hostState" | "tvState" | "playerState",
+) {
   const [connection, setConnection] = useState<Connection>("connecting");
   const [snapshot, setSnapshot] = useState<Snapshot<S> | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
-  const helloJson = hello && JSON.stringify(hello);
 
   useEffect(() => {
-    if (!helloJson) return;
+    if (!hello) return;
     let stopped = false;
     let failures = 0;
     let retry: number | undefined;
@@ -28,9 +43,9 @@ function useSocket<S>(hello: ClientMessage | null, stateType: "hostState" | "tvS
     const connect = () => {
       const socket = new WebSocket(serverUrl());
       socketRef.current = socket;
-      socket.onopen = () => socket.send(helloJson);
+      socket.onopen = () => socket.send(JSON.stringify(hello()));
       socket.onmessage = (event) => {
-        if (stopped) return;
+        if (stopped || socket !== socketRef.current) return;
         const message = JSON.parse(event.data) as ServerMessage;
         if (message.type === "denied") {
           stopped = true;
@@ -40,25 +55,44 @@ function useSocket<S>(hello: ClientMessage | null, stateType: "hostState" | "tvS
           failures = 0;
           setConnection("online");
           setSnapshot({ state: message.state as S, receivedAt: performance.now() });
+        } else if (message.type === "joined") {
+          localStorage.setItem(PLAYER_TOKEN_KEY, message.token);
         } else {
           console.warn("Unexpected message from the server:", message);
         }
       };
       socket.onclose = () => {
-        if (stopped) return;
+        if (stopped || socket !== socketRef.current) return;
         setConnection("connecting");
         retry = window.setTimeout(connect, Math.min(5000, 300 * 2 ** failures++));
       };
     };
+
+    // A phone that was locked can wake up with a dead connection that still looks
+    // open, so start a new one instead of waiting to find out.
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else if (stateType === "playerState" && Date.now() - hiddenAt > 2000) {
+        clearTimeout(retry);
+        failures = 0;
+        const old = socketRef.current;
+        setConnection("connecting");
+        connect();
+        old?.close();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     setConnection("connecting");
     connect();
     return () => {
       stopped = true;
       clearTimeout(retry);
+      document.removeEventListener("visibilitychange", onVisibility);
       socketRef.current?.close();
     };
-  }, [helloJson, stateType]);
+  }, [hello, stateType]);
 
   const send = useCallback((message: ClientMessage) => {
     const socket = socketRef.current;
@@ -68,10 +102,23 @@ function useSocket<S>(hello: ClientMessage | null, stateType: "hostState" | "tvS
   return { connection, snapshot, send };
 }
 
-export const useTvGame = () => useSocket<GameView>({ type: "hello", role: "tv" }, "tvState");
+const tvHello = (): ClientMessage => ({ type: "hello", role: "tv" });
+export const useTvGame = () => useSocket<GameView>(tvHello, "tvState");
 
-export const useHostGame = (secret: string | null) =>
-  useSocket<HostView>(secret === null ? null : { type: "hello", role: "host", secret }, "hostState");
+export function useHostGame(secret: string | null) {
+  const hello = useMemo(
+    () => (secret === null ? null : (): ClientMessage => ({ type: "hello", role: "host", secret })),
+    [secret],
+  );
+  return useSocket<HostView>(hello, "hostState");
+}
+
+const playerHello = (): ClientMessage => ({
+  type: "hello",
+  role: "player",
+  token: localStorage.getItem(PLAYER_TOKEN_KEY),
+});
+export const usePlayerGame = () => useSocket<PlayerView>(playerHello, "playerState");
 
 /** Milliseconds left. Only for display: the server decides when time is up. */
 export function useCountdown(timer: Timer | null, receivedAt: number) {

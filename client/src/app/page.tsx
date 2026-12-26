@@ -1,4 +1,13 @@
-// The phone buzzer goes here.
+import type { Viewport } from "next";
+import { Phone } from "./phone/Phone";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#071277",
+};
+
 export default function PhonePage() {
-  return <main style={{ padding: 24, fontFamily: "system-ui" }}>The Juggardy buzzer is coming soon.</main>;
+  return <Phone />;
 }

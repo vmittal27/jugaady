@@ -56,6 +56,9 @@ export type Phase =
   | { kind: "clue"; clue: ActiveClue }
   | { kind: "gameOver"; winnerTeamIds: number[] };
 
+/** Longest player name, in characters. */
+export const MAX_NAME_LENGTH = 16;
+
 export type Player = { id: number; name: string; teamId: number | null };
 export type Team = { id: number; name: string; color: string; score: number };
 export type Cell = { clueId: number; value: number; played: boolean };
@@ -84,9 +87,27 @@ export type HostView = GameView & {
   mock: boolean;
 };
 
+/** What one phone shows. It never includes the clue or its answer. */
+export type PlayerView = {
+  /** Null until this phone has joined, or if the host removed the player. */
+  me: { name: string; team: Team | null; teammates: string[] } | null;
+  phase: PlayerPhase;
+};
+
+/** Phones only show the buzzer: everything else is on the TV. */
+export type PlayerPhase =
+  | { kind: "lobby" }
+  /** Nothing this player can buzz for right now. */
+  | { kind: "waiting" }
+  | { kind: "live"; clueId: number; attempt: number }
+  | { kind: "answering"; team: Team };
+
 export type ServerMessage =
   | { type: "hostState"; state: HostView }
   | { type: "tvState"; state: GameView }
+  | { type: "playerState"; state: PlayerView }
+  /** The phone keeps this token, so it can come back as the same player. */
+  | { type: "joined"; token: string }
   | { type: "denied" };
 
 export type HostCommand =
@@ -115,8 +136,15 @@ export type TvCommand =
   | { type: "mediaEnded"; clueId: number }
   | { type: "mediaError"; clueId: number; message: string };
 
+export type PlayerCommand =
+  /** Joining again from the lobby changes the player's name. */
+  | { type: "join"; name: string }
+  | { type: "buzz"; clueId: number; attempt: number };
+
 export type ClientMessage =
   | { type: "hello"; role: "host"; secret: string }
   | { type: "hello"; role: "tv" }
+  | { type: "hello"; role: "player"; token: string | null }
+  | PlayerCommand
   | HostCommand
   | TvCommand;
