@@ -24,6 +24,9 @@ const TEAM_STYLES: [(&str, &str); 10] = [
 #[derive(Serialize, Deserialize)]
 pub struct Game {
     board: Board,
+    /// Missing from games saved before this was added.
+    #[serde(default)]
+    board_file: Option<BoardFile>,
     board_error: Option<String>,
     settings: Settings,
     players: Vec<Player>,
@@ -156,6 +159,7 @@ impl Game {
     pub fn new(board: Board) -> Self {
         Game {
             board,
+            board_file: None,
             board_error: None,
             settings: Settings {
                 team_count: 4,
@@ -326,11 +330,15 @@ impl Game {
     /// Commands that make no sense right now are ignored. Call `tick` first.
     pub fn handle_host(&mut self, command: HostCommand, now: i64, random: fn() -> f64) {
         match command {
-            HostCommand::LoadBoard { json } => {
+            HostCommand::LoadBoard { name, json } => {
                 if self.stage == Stage::Lobby {
                     self.board_error = match Board::parse(&json) {
                         Ok(board) => {
                             self.board = board;
+                            self.board_file = Some(BoardFile {
+                                name,
+                                loaded_at: now as f64,
+                            });
                             None
                         }
                         Err(error) => Some(error),
@@ -668,6 +676,7 @@ impl Game {
             settings: self.settings.clone(),
             tv_connected,
             can_undo: self.undo.is_some(),
+            board_file: self.board_file.clone(),
             board_error: self.board_error.clone(),
             test_players,
         }

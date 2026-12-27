@@ -10,6 +10,11 @@ answer: string | null,
  */
 media: Media | null, answerHasMedia: boolean, playback: Playback, lockedOutTeamIds: Array<number>, step: ClueStep, };
 
+/**
+ * The clue file in use. `loadedAt` is milliseconds since 1970.
+ */
+export type BoardFile = { name: string, loadedAt: number, };
+
 export type Category = { title: string, cells: Array<Cell>, };
 
 export type Cell = { clueId: number, value: number, played: boolean, };
@@ -30,9 +35,13 @@ controlTeamId: number | null, phase: Phase, };
  */
 export type Hello = { "role": "host", secret: string, } | { "role": "tv" } | { "role": "player", token: string | null, };
 
-export type HostCommand = { "type": "loadBoard", json: string, } | { "type": "updateSettings", settings: Settings, } | { "type": "assignTeams" } | { "type": "movePlayer", playerId: number, teamId: number, } | { "type": "removePlayer", playerId: number, } | { "type": "removeAllPlayers" } | { "type": "startGame" } | { "type": "openClue", clueId: number, } | { "type": "startTimer" } | { "type": "judge", correct: boolean, } | { "type": "undoRuling" } | { "type": "skipClue" } | { "type": "putBackClue" } | { "type": "revealAnswer" } | { "type": "backToBoard" } | { "type": "mediaControl", action: MediaAction, } | { "type": "setScore", teamId: number, score: number, } | { "type": "endGame" } | { "type": "newGame" } | { "type": "addTestPlayers", count: number, } | { "type": "testBuzz", teamId: number | null, };
+export type HostCommand = { "type": "loadBoard", name: string, json: string, } | { "type": "updateSettings", settings: Settings, } | { "type": "assignTeams" } | { "type": "movePlayer", playerId: number, teamId: number, } | { "type": "removePlayer", playerId: number, } | { "type": "removeAllPlayers" } | { "type": "startGame" } | { "type": "openClue", clueId: number, } | { "type": "startTimer" } | { "type": "judge", correct: boolean, } | { "type": "undoRuling" } | { "type": "skipClue" } | { "type": "putBackClue" } | { "type": "revealAnswer" } | { "type": "backToBoard" } | { "type": "mediaControl", action: MediaAction, } | { "type": "setScore", teamId: number, score: number, } | { "type": "endGame" } | { "type": "newGame" } | { "type": "addTestPlayers", count: number, } | { "type": "testBuzz", teamId: number | null, };
 
 export type HostView = { settings: Settings, tvConnected: boolean, canUndo: boolean, 
+/**
+ * Null until the host loads one.
+ */
+boardFile: BoardFile | null, 
 /**
  * Why the last clue file was not loaded.
  */

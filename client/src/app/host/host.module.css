@@ -146,14 +146,8 @@
   display: grid;
   gap: 10px;
 }
-.clueFile label {
-  display: grid;
-  gap: 6px;
-}
-/* A file input is wider than this column unless told otherwise. */
-.clueFile input {
-  width: 100%;
-  min-width: 0;
+.clueFile p {
+  overflow-wrap: anywhere;
 }
 
 .card h2,

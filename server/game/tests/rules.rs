@@ -619,6 +619,7 @@ fn an_answer_clip_replaces_the_clues_own() {
     let both = format!(r#"{own}, "answerMedia": {{ "kind": "video", "src": "/media/end.mp4" }}"#);
     let mut table = lobby(2, 6);
     table.run(HostCommand::LoadBoard {
+        name: "sample.json".to_owned(),
         json: sample.replace(&format!(", {own}"), &format!(", {both}")),
     });
     assert_eq!(table.host().board_error, None);
@@ -668,11 +669,42 @@ fn a_saved_game_comes_back_the_same() {
 fn a_clue_file_replaces_the_board_only_in_the_lobby() {
     let new = include_str!("../sample-board.json").replacen("New Year's Eve", "Mine", 1);
     let load = |table: &mut Table| {
-        table.run(HostCommand::LoadBoard { json: new.clone() });
+        table.run(HostCommand::LoadBoard {
+            name: "new.json".to_owned(),
+            json: new.clone(),
+        });
         table.tv().categories[0].title.clone()
     };
     assert_eq!(load(&mut playing(2, 2)), "New Year's Eve");
     assert_eq!(load(&mut lobby(2, 2)), "Mine");
+}
+
+#[test]
+fn the_host_sees_which_clue_file_is_in_use() {
+    let mut table = lobby(2, 2);
+    let mut load = |name: &str, json: &str| {
+        table.now += 1000;
+        table.run(HostCommand::LoadBoard {
+            name: name.to_owned(),
+            json: json.to_owned(),
+        });
+        table.host().board_file.map(|f| (f.name, f.loaded_at))
+    };
+    let sample = include_str!("../sample-board.json");
+    let mine = |at| Some(("mine.json".to_owned(), at));
+    assert_eq!(load("bad.json", "{}"), None);
+    assert_eq!(load("mine.json", sample), mine(3000.0));
+    assert_eq!(load("bad.json", "{}"), mine(3000.0), "still the old clues");
+    assert_eq!(load("mine.json", sample), mine(5000.0), "loaded again");
+}
+
+#[test]
+fn a_game_saved_before_file_names_still_loads() {
+    let table = playing(2, 6);
+    let mut saved = serde_json::to_value(&table.game).unwrap();
+    saved.as_object_mut().unwrap().remove("board_file").unwrap();
+    let restored: Game = serde_json::from_value(saved).unwrap();
+    assert_eq!(restored.host_view(table.now, false, false), table.host());
 }
 
 #[test]
@@ -681,7 +713,10 @@ fn a_bad_clue_file_says_what_is_wrong_and_changes_nothing() {
     let mut table = lobby(2, 2);
     let before = table.tv();
     let mut error = |json: String| {
-        table.run(HostCommand::LoadBoard { json });
+        table.run(HostCommand::LoadBoard {
+            name: "bad.json".to_owned(),
+            json,
+        });
         assert_eq!(table.tv(), before);
         table.host().board_error.unwrap()
     };
@@ -692,6 +727,7 @@ fn a_bad_clue_file_says_what_is_wrong_and_changes_nothing() {
     let short = error("{\"categories\": []}".to_owned());
     assert_eq!(short, "There are 0 categories, but the board needs 5.");
     table.run(HostCommand::LoadBoard {
+        name: "sample.json".to_owned(),
         json: sample.to_owned(),
     });
     assert_eq!(table.host().board_error, None);

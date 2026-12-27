@@ -164,12 +164,22 @@ message! {
 }
 
 message! {
+    /// The clue file in use. `loadedAt` is milliseconds since 1970.
+    pub struct BoardFile {
+        pub name: String,
+        pub loaded_at: f64,
+    }
+}
+
+message! {
     pub struct HostView {
         #[serde(flatten)]
         pub game: GameView,
         pub settings: Settings,
         pub tv_connected: bool,
         pub can_undo: bool,
+        /// Null until the host loads one.
+        pub board_file: Option<BoardFile>,
         /// Why the last clue file was not loaded.
         pub board_error: Option<String>,
         /// True in development, where the host can add fake players.
@@ -241,7 +251,7 @@ message! {
     #[serde(tag = "type", rename_all_fields = "camelCase")]
     pub enum HostCommand {
         /// `json` is the text of a clue file.
-        LoadBoard { json: String },
+        LoadBoard { name: String, json: String },
         UpdateSettings { settings: Settings },
         AssignTeams,
         MovePlayer { player_id: u32, team_id: u32 },

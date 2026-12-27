@@ -190,27 +190,32 @@ function Lobby({ game, send }: { game: HostView; send: Send }) {
 }
 
 function ClueFile({ game, send }: { game: HostView; send: Send }) {
+  const input = useRef<HTMLInputElement>(null);
+  const { boardFile, boardError } = game;
+  const load = async () => {
+    const file = input.current?.files?.[0];
+    if (!file) return;
+    const json = await file.text();
+    input.current!.value = ""; // so the same file can be picked again after a fix
+    send({ type: "loadBoard", name: file.name, json });
+  };
   return (
     <div className={s.clueFile}>
       <p>
         Categories: <b>{game.categories.map((c) => c.title).join(", ")}</b>
       </p>
-      <label>
-        Load clues from a file
-        <input
-          type="file"
-          accept=".json"
-          onChange={async (event) => {
-            const input = event.currentTarget;
-            const json = await input.files?.[0]?.text();
-            input.value = ""; // so the same file can be picked again after a fix
-            if (json !== undefined) send({ type: "loadBoard", json });
-          }}
-        />
-      </label>
-      {game.boardError && (
+      {/* The file input is hidden because clearing it makes it say "No file chosen". */}
+      <input ref={input} type="file" accept=".json" hidden onChange={load} />
+      <button onClick={() => input.current!.click()}>Load clues from a file</button>
+      {boardError && (
         <p role="alert" className={s.bad}>
-          Those clues were not loaded. {game.boardError}
+          Those clues were not loaded. {boardError}
+        </p>
+      )}
+      {boardFile && (
+        <p role="status" className={boardError ? s.hint : s.good}>
+          {boardError ? "Still using" : "Using"} {boardFile.name}, loaded at{" "}
+          {new Date(boardFile.loadedAt).toLocaleTimeString([], { timeStyle: "medium" })}
         </p>
       )}
     </div>
