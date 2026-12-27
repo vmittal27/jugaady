@@ -66,12 +66,17 @@ function useGameSounds(phase: Phase | undefined) {
   }, [phase]);
 }
 
-function Lobby({ game }: { game: GameView }) {
+function useJoinCode() {
   const [join, setJoin] = useState<{ url: string; qr: string } | null>(null);
   useEffect(() => {
     const url = `${location.origin}/`;
     QRCode.toString(url, { type: "svg", margin: 2 }).then((qr) => setJoin({ url, qr }));
   }, []);
+  return join;
+}
+
+function Lobby({ game }: { game: GameView }) {
+  const join = useJoinCode();
   const { players, teams } = game;
 
   return (
@@ -250,6 +255,7 @@ function CountdownLights({
 function Podiums({ game }: { game: GameView }) {
   const clue = game.phase.kind === "clue" ? game.phase.clue : null;
   const answering = clue?.step.kind === "answering" ? clue.step.teamId : null;
+  const join = useJoinCode();
   return (
     <section className={s.podiums}>
       {game.teams.map((team) => (
@@ -267,6 +273,8 @@ function Podiums({ game }: { game: GameView }) {
           {!clue && team.id === game.controlTeamId && <p className={s.picks}>Your pick</p>}
         </div>
       ))}
+      {/* For latecomers. They go to the smallest team. */}
+      <div className={s.miniQr} dangerouslySetInnerHTML={{ __html: join?.qr ?? "" }} />
     </section>
   );
 }
