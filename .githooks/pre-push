@@ -1,0 +1,15 @@
+#!/bin/sh
+# Deploys the game whenever main is pushed. If the deploy fails, so does the push.
+# To push without deploying: git push --no-verify
+
+deploy=
+while read -r _ local_sha remote_ref _; do
+  # An all-zero ID means the branch is being deleted.
+  case $local_sha in
+    *[!0]*) [ "$remote_ref" = refs/heads/main ] && deploy=yes ;;
+  esac
+done
+[ -n "$deploy" ] || exit 0
+
+git diff --quiet HEAD || echo "Note: this deploys your uncommitted changes too."
+exec npm run deploy </dev/null
