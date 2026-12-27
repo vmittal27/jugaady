@@ -1,4 +1,4 @@
-# Juggardy
+# Jugaady
 
 Run every command from the top folder of the repository.
 
@@ -21,7 +21,7 @@ npm run dev
 - TV: click **Open TV window** in the host panel
 - Phones: scan the QR code on the TV, or open http://localhost:3000
 
-The first start takes about a minute while the server compiles. The game is saved in
+The first start takes a couple of minutes while the server compiles. The game is saved in
 `server/.wrangler`, so it is still there after a restart. To start clean, click
 **New game** and then **Remove everyone**.
 

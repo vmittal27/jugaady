@@ -14,7 +14,7 @@ import s from "./phone.module.css";
 
 type Send = (command: PlayerCommand) => void;
 
-const NAME_KEY = "juggardy-player-name";
+const NAME_KEY = "jugaady-player-name";
 const BUZZ_INTERVAL_MS = 100;
 
 const teamColor = (team: Team | null) => ({ "--team": team?.color }) as CSSProperties;
@@ -29,12 +29,12 @@ export function Phone() {
     <main className={s.phone}>
       {!view && (
         <section className={s.welcome}>
-          <h1>Juggardy</h1>
+          <h1>Jugaady</h1>
         </section>
       )}
       {view && !view.me && (
         <section className={s.welcome}>
-          <h1>Juggardy</h1>
+          <h1>Jugaady</h1>
           <NameForm button="Join" onSubmit={(name) => send({ type: "join", name })} />
         </section>
       )}

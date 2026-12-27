@@ -1,17 +1,17 @@
 {
-  "name": "juggardy-client",
+  "name": "jugaady-client",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n server,next \"npm:dev:server\" \"npm:dev:next\"",
     "dev:next": "next dev",
     "dev:server": "mkdir -p out && wrangler dev --cwd ../server --ip 0.0.0.0 --port 8787 --var HOST_SECRET:${HOST_SECRET:-party} --var TEST_PLAYERS:true",
-    "types": "rm -rf src/lib/generated && cd ../server && cargo test -q -p juggardy-game export_bindings",
+    "types": "rm -rf src/lib/generated && cd ../server && cargo test -q -p jugaady-game export_bindings",
     "build": "npm run types && next build",
     "deploy": "npm run build && wrangler deploy --cwd ../server",
     "wrangler": "wrangler --cwd ../server",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/app/tv/*.test.ts && cd ../server && cargo test -q -p juggardy-game"
+    "test": "node --test src/app/tv/*.test.ts && cd ../server && cargo test -q -p jugaady-game"
   },
   "dependencies": {
     "@fontsource/anton": "^6.0.0",

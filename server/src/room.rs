@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use juggardy_game::protocol::{Hello, HostCommand, PlayerCommand, ServerMessage, TvCommand};
-use juggardy_game::{Board, Game};
+use jugaady_game::protocol::{Hello, HostCommand, PlayerCommand, ServerMessage, TvCommand};
+use jugaady_game::{Board, Game};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

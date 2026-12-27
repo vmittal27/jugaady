@@ -6,15 +6,15 @@
      category.woff2  Swiss 911 or Helvetica Inserat  falls back to Helvetica Neue
                                                      Condensed Black (Macs), then Anton */
 @font-face {
-  font-family: "Juggardy Clue";
+  font-family: "Jugaady Clue";
   src: url("/fonts/clue.woff2") format("woff2");
 }
 @font-face {
-  font-family: "Juggardy Value";
+  font-family: "Jugaady Value";
   src: url("/fonts/value.woff2") format("woff2");
 }
 @font-face {
-  font-family: "Juggardy Category";
+  font-family: "Jugaady Category";
   src:
     url("/fonts/category.woff2") format("woff2"),
     local("HelveticaNeue-CondensedBlack");

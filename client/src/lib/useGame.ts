@@ -20,7 +20,7 @@ function serverUrl() {
   return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 }
 
-const PLAYER_TOKEN_KEY = "juggardy-player-token";
+const PLAYER_TOKEN_KEY = "jugaady-player-token";
 const PING_EVERY_MS = 5000;
 
 /**

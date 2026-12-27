@@ -6,7 +6,7 @@ import "@fontsource/libre-baskerville/700.css";
 import "./fonts.css";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "Juggardy" };
+export const metadata: Metadata = { title: "Jugaady" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

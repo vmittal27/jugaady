@@ -1,4 +1,4 @@
-//! The rules of Juggardy, with no networking, clock or randomness of its own.
+//! The rules of Jugaady, with no networking, clock or randomness of its own.
 
 mod board;
 mod game;

@@ -15,7 +15,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         return Response::error("Expected a WebSocket", 426);
     }
     env.durable_object("ROOM")?
-        .get_by_name("juggardy")?
+        .get_by_name("jugaady")?
         .fetch_with_request(req)
         .await
 }

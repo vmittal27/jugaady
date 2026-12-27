@@ -1,8 +1,8 @@
 //! Fake players, for trying the game without a room full of phones. They are only
 //! available when the TEST_PLAYERS variable is "true", which it is in development.
 
-use juggardy_game::Game;
-use juggardy_game::protocol::{ClueStep, HostCommand, Phase};
+use jugaady_game::Game;
+use jugaady_game::protocol::{ClueStep, HostCommand, Phase};
 
 const NAMES: [&str; 50] = [
     "Maya", "Theo", "Priya", "Sam", "Jules", "Omar", "Nina", "Leo", "Zoe", "Kai", "Ravi", "Ella",

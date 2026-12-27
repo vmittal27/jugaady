@@ -19,7 +19,7 @@ export function Tv() {
   return (
     <main className={s.screen}>
       <div className={s.stage}>
-        {!game && <Fit className={s.title} max={260}>Juggardy</Fit>}
+        {!game && <Fit className={s.title} max={260}>Jugaady</Fit>}
         {game?.phase.kind === "lobby" && <Lobby game={game} />}
         {(game?.phase.kind === "board" || game?.phase.kind === "clue") && (
           <>
@@ -76,7 +76,7 @@ function Lobby({ game }: { game: GameView }) {
 
   return (
     <section className={s.lobby}>
-      <Fit className={s.title} max={260}>Juggardy</Fit>
+      <Fit className={s.title} max={260}>Jugaady</Fit>
       <div className={s.join}>
         <div className={s.qr} dangerouslySetInnerHTML={{ __html: join?.qr ?? "" }} />
         <p>Scan to play</p>

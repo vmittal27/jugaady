@@ -1,5 +1,5 @@
 {
-  "name": "juggardy",
+  "name": "jugaady",
   "private": true,
   "scripts": {
     "dev": "npm --prefix client run dev",

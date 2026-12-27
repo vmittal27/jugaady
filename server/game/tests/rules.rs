@@ -1,5 +1,5 @@
-use juggardy_game::protocol::*;
-use juggardy_game::{Board, Game};
+use jugaady_game::protocol::*;
+use jugaady_game::{Board, Game};
 
 /// A game with a clock that only moves when told to.
 struct Table {

@@ -11,7 +11,7 @@ import s from "./host.module.css";
 export type Send = (command: HostCommand) => void;
 export const teamColor = (team: Team | undefined) => ({ "--team": team?.color }) as CSSProperties;
 
-const SECRET_KEY = "juggardy-host-passcode";
+const SECRET_KEY = "jugaady-host-passcode";
 
 export function Host() {
   // undefined until we have looked in storage, null if there is nothing there.
@@ -69,7 +69,7 @@ function SignIn({ wrong, onSubmit }: { wrong: boolean; onSubmit: (secret: string
   return (
     <main className={s.signIn}>
       <form onSubmit={submit}>
-        <h1>Juggardy host</h1>
+        <h1>Jugaady host</h1>
         <label>
           Passcode
           <input name="passcode" type="password" required autoFocus />
@@ -83,10 +83,10 @@ function SignIn({ wrong, onSubmit }: { wrong: boolean; onSubmit: (secret: string
 
 function Header({ game, online, send }: { game: HostView; online: boolean; send: Send }) {
   const { tvConnected, phase } = game;
-  const openTv = () => window.open("/tv", "juggardy-tv", "popup,width=1280,height=720");
+  const openTv = () => window.open("/tv", "jugaady-tv", "popup,width=1280,height=720");
   return (
     <header className={s.header}>
-      <h1>Juggardy</h1>
+      <h1>Jugaady</h1>
       {!online && <span className={s.bad}>Reconnecting…</span>}
       <span className={tvConnected ? s.good : s.warn}>
         {tvConnected ? "TV ready" : "TV window not open"}

@@ -290,7 +290,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "juggardy-game"
+name = "jugaady-game"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -299,11 +299,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "juggardy-server"
+name = "jugaady-server"
 version = "0.1.0"
 dependencies = [
  "js-sys",
- "juggardy-game",
+ "jugaady-game",
  "serde",
  "serde_json",
  "uuid",
