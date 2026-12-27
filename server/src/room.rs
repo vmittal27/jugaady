@@ -6,6 +6,8 @@ use jugaady_game::{Board, Game};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use worker::wasm_bindgen::{JsCast, JsValue};
+use worker::worker_sys::DurableObjectState;
 use worker::{
     DurableObject, Env, Request, Response, ResponseBuilder, Result, State, WebSocket,
     WebSocketIncomingMessage, WebSocketPair, WebSocketRequestResponsePair, console_error,
@@ -14,6 +16,10 @@ use worker::{
 
 use crate::test_players;
 
+/// A TV that has been silent this long is gone, even if its connection never
+/// closed. It pings every 5 seconds, or every minute if its window is hidden.
+const TV_SILENCE_MS: i64 = 75_000;
+
 /// Holds the game and every connection to it.
 ///
 /// Cloudflare drops this from memory when nothing is happening but keeps the
@@ -21,6 +27,8 @@ use crate::test_players;
 #[durable_object]
 pub struct Room {
     state: State,
+    /// The same thing as `state`, for the one call that `worker` does not offer.
+    raw_state: JsValue,
     env: Env,
     saved: RefCell<Saved>,
 }
@@ -36,7 +44,9 @@ struct Saved {
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 enum Role {
     Host,
-    Tv,
+    Tv {
+        since: i64,
+    },
     /// The player is None until this phone joins.
     Player(Option<u32>),
     Left,
@@ -72,6 +82,8 @@ fn parse<T: DeserializeOwned>(json: &str) -> Option<T> {
 
 impl DurableObject for Room {
     fn new(state: State, env: Env) -> Self {
+        let raw_state = JsValue::from(state._inner());
+        let state = State::from(raw_state.clone().unchecked_into::<DurableObjectState>());
         // The runtime answers these by itself, without waking the game up.
         if let Ok(pair) = WebSocketRequestResponsePair::new("ping", "pong") {
             state.set_websocket_auto_response(&pair);
@@ -86,6 +98,7 @@ impl DurableObject for Room {
         });
         Self {
             state,
+            raw_state,
             env,
             saved: RefCell::new(saved),
         }
@@ -113,7 +126,7 @@ impl DurableObject for Room {
         let changed = match role(&socket) {
             None => self.hello(&socket, &json)?,
             Some(Role::Host) => parse(&json).is_some_and(|command| self.host(command)),
-            Some(Role::Tv) => parse(&json).is_some_and(|command| self.tv(command)),
+            Some(Role::Tv { .. }) => parse(&json).is_some_and(|command| self.tv(command)),
             Some(Role::Player(id)) => match parse(&json) {
                 Some(command) => self.player(&socket, id, command)?,
                 None => false,
@@ -190,7 +203,7 @@ impl Room {
                 self.send_state(socket);
             }
             Hello::Tv => {
-                socket.serialize_attachment(Role::Tv)?;
+                socket.serialize_attachment(Role::Tv { since: now() })?;
                 self.send_state(socket);
                 self.send_to_hosts();
             }
@@ -249,7 +262,7 @@ impl Room {
     }
 
     fn left(&self, socket: &WebSocket) -> Result<()> {
-        let was_tv = role(socket) == Some(Role::Tv);
+        let was_tv = matches!(role(socket), Some(Role::Tv { .. }));
         // It can still be in the list of sockets for a moment.
         socket.serialize_attachment(Role::Left)?;
         if was_tv {
@@ -281,6 +294,24 @@ impl Room {
         Ok(())
     }
 
+    fn is_live_tv(&self, socket: &WebSocket) -> bool {
+        let Some(Role::Tv { since }) = role(socket) else {
+            return false;
+        };
+        let last_heard = self.last_ping(socket).map_or(since, |ping| ping.max(since));
+        now() - last_heard < TV_SILENCE_MS
+    }
+
+    fn last_ping(&self, socket: &WebSocket) -> Option<i64> {
+        let name = JsValue::from("getWebSocketAutoResponseTimestamp");
+        let method: js_sys::Function = js_sys::Reflect::get(&self.raw_state, &name)
+            .ok()?
+            .dyn_into()
+            .ok()?;
+        let date = method.call1(&self.raw_state, socket.as_ref()).ok()?;
+        Some(date.dyn_ref::<js_sys::Date>()?.get_time() as i64)
+    }
+
     fn send_to_hosts(&self) {
         for socket in self.state.get_websockets() {
             if role(&socket) == Some(Role::Host) {
@@ -297,11 +328,11 @@ impl Room {
                     .state
                     .get_websockets()
                     .iter()
-                    .any(|s| role(s) == Some(Role::Tv));
+                    .any(|s| self.is_live_tv(s));
                 let state = game.host_view(now(), tv_connected, self.test_players_on());
                 ServerMessage::HostState { state }
             }
-            Some(Role::Tv) => ServerMessage::TvState {
+            Some(Role::Tv { .. }) => ServerMessage::TvState {
                 state: game.tv_view(now()),
             },
             Some(Role::Player(id)) => ServerMessage::PlayerState {

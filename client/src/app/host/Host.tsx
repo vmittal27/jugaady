@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { count, money } from "@/lib/format";
 import type { HostCommand, HostView, Settings, Team } from "@/lib/protocol";
 import { useHostGame } from "@/lib/useGame";
@@ -83,7 +83,13 @@ function SignIn({ wrong, onSubmit }: { wrong: boolean; onSubmit: (secret: string
 
 function Header({ game, online, send }: { game: HostView; online: boolean; send: Send }) {
   const { tvConnected, phase } = game;
-  const openTv = () => window.open("/tv", "jugaady-tv", "popup,width=1280,height=720");
+  const tvWindow = useRef<Window | null>(null);
+  const showTv = () => {
+    // Bring an open TV forward instead of reloading it. After this page has been
+    // refreshed it does reload, but Chrome still lets it play sound.
+    if (tvWindow.current && !tvWindow.current.closed) tvWindow.current.focus();
+    else tvWindow.current = window.open("/tv", "jugaady-tv", "popup,width=1280,height=720");
+  };
   return (
     <header className={s.header}>
       <h1>Jugaady</h1>
@@ -92,8 +98,7 @@ function Header({ game, online, send }: { game: HostView; online: boolean; send:
         {tvConnected ? "TV ready" : "TV window not open"}
       </span>
       <span className={s.spacer} />
-      {/* Opening it again would reload it, losing its sound and full screen. */}
-      {!tvConnected && <button onClick={openTv}>Open TV window</button>}
+      <button onClick={showTv}>{tvConnected ? "Show TV window" : "Open TV window"}</button>
       {(phase.kind === "board" || phase.kind === "clue") && (
         <ConfirmButton label="End game" confirm="End it now" onConfirm={() => send({ type: "endGame" })} />
       )}
