@@ -93,7 +93,9 @@ message! {
         pub text: String,
         /// Always set for the host. Null for the TV until it is revealed.
         pub answer: Option<String>,
+        /// The clip to play now: the answer's once it is revealed, if it has one.
         pub media: Option<Media>,
+        pub answer_has_media: bool,
         pub playback: Playback,
         pub locked_out_team_ids: Vec<u32>,
         pub step: ClueStep,

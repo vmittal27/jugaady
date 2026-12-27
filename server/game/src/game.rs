@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::board::{Board, CLUE_COUNT, VALUES};
+use crate::board::{Board, CLUE_COUNT, Clue, VALUES};
 use crate::protocol::*;
 
 const TEAM_STYLES: [(&str, &str); 10] = [
@@ -104,16 +104,47 @@ impl Deadline {
     }
 }
 
+impl Playback {
+    fn stopped() -> Self {
+        Playback {
+            playing: false,
+            restarts: 0,
+            error: None,
+        }
+    }
+}
+
 impl OpenClue {
     fn close(&mut self, reason: ClosedReason, team_id: Option<u32>) {
-        // A correct answer has just been said out loud, so show it straight away.
-        let revealed = reason == ClosedReason::Correct;
         self.step = Step::Closed {
             reason,
             team_id,
-            revealed,
+            revealed: false,
         };
         self.playback.playing = false;
+    }
+
+    /// `clue` is this clue's text, answer and clips.
+    fn reveal(&mut self, clue: &Clue) {
+        if let Step::Closed { revealed, .. } = &mut self.step
+            && !*revealed
+        {
+            *revealed = true;
+            // A different clip is coming on, and it waits for the host.
+            if clue.answer_media.is_some() {
+                self.playback = Playback::stopped();
+            }
+        }
+    }
+
+    fn is_revealed(&self) -> bool {
+        matches!(self.step, Step::Closed { revealed: true, .. })
+    }
+
+    /// The clip that is on the TV now.
+    fn clip<'a>(&self, clue: &'a Clue) -> Option<&'a Media> {
+        let answer = clue.answer_media.as_ref().filter(|_| self.is_revealed());
+        answer.or(clue.media.as_ref())
     }
 }
 
@@ -352,11 +383,7 @@ impl Game {
                         clue_id,
                         attempt: 1,
                         locked_out: vec![],
-                        playback: Playback {
-                            playing: false,
-                            restarts: 0,
-                            error: None,
-                        },
+                        playback: Playback::stopped(),
                         step: Step::Live { deadline: None },
                     });
                 }
@@ -396,9 +423,10 @@ impl Game {
             }
 
             HostCommand::RevealAnswer => {
-                if let Some(Step::Closed { revealed, .. }) = self.clue.as_mut().map(|c| &mut c.step)
+                if let Some(open) = &mut self.clue
+                    && let Some(found) = self.board.find(open.clue_id)
                 {
-                    *revealed = true;
+                    open.reveal(found.clue);
                 }
             }
 
@@ -416,7 +444,7 @@ impl Game {
                     && self
                         .board
                         .find(clue.clue_id)
-                        .is_some_and(|f| f.clue.media.is_some())
+                        .is_some_and(|f| clue.clip(f.clue).is_some())
                 {
                     clue.playback.error = None;
                     clue.playback.playing = action != MediaAction::Pause;
@@ -485,13 +513,13 @@ impl Game {
         let Step::Answering { team_id, .. } = clue.step else {
             return;
         };
-        let Some(value) = self.board.find(clue.clue_id).map(|f| f.value) else {
+        let Some(found) = self.board.find(clue.clue_id) else {
             return;
         };
         let Some(team) = self.teams.iter_mut().find(|t| t.id == team_id) else {
             return;
         };
-        let delta = if correct { value } else { -value };
+        let delta = if correct { found.value } else { -found.value };
         self.undo = Some(Undo {
             team_id,
             delta,
@@ -502,6 +530,8 @@ impl Game {
         if correct {
             self.control_team_id = Some(team_id);
             clue.close(ClosedReason::Correct, Some(team_id));
+            // It has just been said out loud, so show it straight away.
+            clue.reveal(found.clue);
             return;
         }
         clue.locked_out.push(team_id);
@@ -561,7 +591,7 @@ impl Game {
         let Some(found) = self.board.find(open.clue_id) else {
             return Phase::Board;
         };
-        let show_answer = for_host || matches!(open.step, Step::Closed { revealed: true, .. });
+        let show_answer = for_host || open.is_revealed();
         let timer = |deadline: &Option<Deadline>| deadline.map(|d| d.view(now));
         Phase::Clue {
             clue: ActiveClue {
@@ -570,7 +600,8 @@ impl Game {
                 value: found.value,
                 text: found.clue.text.clone(),
                 answer: show_answer.then(|| found.clue.answer.clone()),
-                media: found.clue.media.clone(),
+                media: open.clip(found.clue).cloned(),
+                answer_has_media: found.clue.answer_media.is_some(),
                 playback: open.playback.clone(),
                 locked_out_team_ids: open.locked_out.clone(),
                 step: match &open.step {

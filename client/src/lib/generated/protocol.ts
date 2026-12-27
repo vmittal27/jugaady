@@ -4,7 +4,11 @@ export type ActiveClue = { clueId: number, category: string, value: number, text
 /**
  * Always set for the host. Null for the TV until it is revealed.
  */
-answer: string | null, media: Media | null, playback: Playback, lockedOutTeamIds: Array<number>, step: ClueStep, };
+answer: string | null, 
+/**
+ * The clip to play now: the answer's once it is revealed, if it has one.
+ */
+media: Media | null, answerHasMedia: boolean, playback: Playback, lockedOutTeamIds: Array<number>, step: ClueStep, };
 
 export type Category = { title: string, cells: Array<Cell>, };
 

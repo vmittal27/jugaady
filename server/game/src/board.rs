@@ -28,6 +28,9 @@ pub struct Clue {
     pub answer: String,
     #[serde(default)]
     pub media: Option<Media>,
+    /// Takes over from `media` once the answer is revealed.
+    #[serde(default, rename = "answerMedia")]
+    pub answer_media: Option<Media>,
 }
 
 pub struct Found<'a> {
@@ -65,13 +68,13 @@ impl Board {
                         "\"{title}\" for ${value} has a blank clue or answer."
                     ));
                 }
-                if let Some(media) = &clue.media
-                    && !media.src.starts_with("/media/")
-                {
-                    return Err(format!(
-                        "\"{title}\" for ${value} has the file \"{}\", which should start with \"/media/\".",
-                        media.src
-                    ));
+                for media in clue.media.iter().chain(&clue.answer_media) {
+                    if !media.src.starts_with("/media/") {
+                        return Err(format!(
+                            "\"{title}\" for ${value} has the file \"{}\", which should start with \"/media/\".",
+                            media.src
+                        ));
+                    }
                 }
             }
         }

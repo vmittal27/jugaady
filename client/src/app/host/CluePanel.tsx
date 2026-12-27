@@ -24,6 +24,7 @@ export function CluePanel({
   const { step, playback, media } = clue;
   const out = game.teams.filter((t) => clue.lockedOutTeamIds.includes(t.id));
   const value = money(clue.value);
+  const revealed = step.kind === "closed" && step.revealed;
 
   return (
     <section className={s.clue}>
@@ -35,10 +36,16 @@ export function CluePanel({
         <small>Answer</small>
         {clue.answer}
       </p>
+      {clue.answerHasMedia && !revealed && (
+        <p className={s.hint}>This answer has its own clip. You can play it after the reveal.</p>
+      )}
 
       {media && (
         <div className={s.media}>
-          <span>{MEDIA_NAMES[media.kind]}</span>
+          <span>
+            {clue.answerHasMedia && revealed && "Answer: "}
+            {MEDIA_NAMES[media.kind]}
+          </span>
           <KeyButton
             shortcut="P"
             label={playback.playing ? "Pause" : "Play"}

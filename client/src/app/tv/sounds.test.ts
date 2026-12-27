@@ -12,6 +12,7 @@ const clue = (step: ClueStep, lockedOutTeamIds: number[] = [], clueId = 0): Phas
     text: "?",
     answer: null,
     media: null,
+    answerHasMedia: false,
     playback: { playing: false, restarts: 0, error: null },
     lockedOutTeamIds,
     step,

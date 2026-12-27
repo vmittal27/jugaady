@@ -581,6 +581,73 @@ fn clips_stop_for_a_buzz_and_report_errors() {
     assert_eq!(table.clue().playback.error, Some(message));
 }
 
+/// The sample's $200 New Year's clue has an answer clip but no clip of its own.
+const ANSWER_CLIP: u32 = 1;
+
+#[test]
+fn an_answer_clip_takes_over_at_the_reveal_and_waits_for_the_host() {
+    let mut table = playing(2, 6);
+    let play = HostCommand::MediaControl {
+        action: MediaAction::Play,
+    };
+    table.open(ANSWER_CLIP);
+    assert!(table.clue().answer_has_media);
+    table.run(play.clone());
+    assert!(!table.clue().playback.playing, "nothing to play yet");
+    let sent = serde_json::to_string(&table.tv()).unwrap();
+    assert!(
+        !sent.contains("/media/"),
+        "the TV must not hear of it early"
+    );
+    table.buzz(1);
+    table.judge(true);
+    assert_eq!(table.clue().media.unwrap().src, "/media/tune-1.m4a");
+    assert!(!table.clue().playback.playing);
+    table.run(play);
+    assert!(table.clue().playback.playing);
+    table.run(HostCommand::RevealAnswer);
+    assert!(table.clue().playback.playing, "it is already revealed");
+    table.run(HostCommand::UndoRuling);
+    assert_eq!(table.clue().media, None);
+    assert!(!table.clue().playback.playing);
+}
+
+#[test]
+fn an_answer_clip_replaces_the_clues_own() {
+    let sample = include_str!("../sample-board.json");
+    let own = r#""media": { "kind": "audio", "src": "/media/tune-1.m4a" }"#;
+    let both = format!(r#"{own}, "answerMedia": {{ "kind": "video", "src": "/media/end.mp4" }}"#);
+    let mut table = lobby(2, 6);
+    table.run(HostCommand::LoadBoard {
+        json: sample.replace(&format!(", {own}"), &format!(", {both}")),
+    });
+    assert_eq!(table.host().board_error, None);
+    table.run(HostCommand::StartGame);
+    table.open(8);
+    table.run(HostCommand::MediaControl {
+        action: MediaAction::Restart,
+    });
+    let message = "Not found".to_owned();
+    let clue_id = 8;
+    table
+        .game
+        .handle_tv(TvCommand::MediaError { clue_id, message });
+    table.run(HostCommand::SkipClue);
+    assert_eq!(table.clue().media.unwrap().src, "/media/tune-1.m4a");
+    table.run(HostCommand::RevealAnswer);
+    let clue = table.clue();
+    assert_eq!(clue.media.unwrap().src, "/media/end.mp4");
+    let fresh = Playback {
+        playing: false,
+        restarts: 0,
+        error: None,
+    };
+    assert_eq!(
+        clue.playback, fresh,
+        "the first clip's error is not its own"
+    );
+}
+
 #[test]
 fn a_saved_game_comes_back_the_same() {
     let mut table = playing(3, 6);

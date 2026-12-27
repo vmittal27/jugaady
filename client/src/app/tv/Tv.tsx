@@ -185,6 +185,7 @@ function Clue({
         {media && (
           <div className={showsPicture ? s.picture : s.sound}>
             <ClueMedia
+              key={media.src}
               media={media}
               playback={clue.playback}
               onEnded={() => send({ type: "mediaEnded", clueId })}
