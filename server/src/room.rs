@@ -147,6 +147,9 @@ impl DurableObject for Room {
         _reason: String,
         _was_clean: bool,
     ) -> Result<()> {
+        // Without this reply the other end waits 10 seconds before giving up. It
+        // fails if the connection is already gone, which is fine.
+        drop(socket.close(Some(1000), Some("")));
         self.left(&socket)
     }
 
