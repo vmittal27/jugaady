@@ -46,6 +46,16 @@ pub fn handle(game: &mut Game, command: &HostCommand, has_phone: impl Fn(u32) ->
                 game.buzz(id, clue.clue_id, attempt);
             }
         }
+        HostCommand::TestVotes => {
+            let ids: Vec<u32> = game.players().iter().map(|p| p.id).collect();
+            for id in ids.into_iter().filter(|&id| !has_phone(id)) {
+                let Some(poll) = game.player_view(Some(id)).poll else {
+                    return;
+                };
+                let option = js_sys::Math::random() * poll.options.len() as f64;
+                game.vote(id, poll.id, option as u32);
+            }
+        }
         _ => {}
     }
 }

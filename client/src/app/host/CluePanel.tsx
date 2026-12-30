@@ -1,5 +1,5 @@
-import { money } from "@/lib/format";
-import type { ActiveClue, HostView, Media } from "@/lib/protocol";
+import { count, money, pollResults } from "@/lib/format";
+import type { ActiveClue, HostView, Media, Poll } from "@/lib/protocol";
 import { useCountdown } from "@/lib/useGame";
 import { KeyButton } from "./controls";
 import { teamColor, type Send } from "./Host";
@@ -25,6 +25,7 @@ export function CluePanel({
   const out = game.teams.filter((t) => clue.lockedOutTeamIds.includes(t.id));
   const value = money(clue.value);
   const revealed = step.kind === "closed" && step.revealed;
+  const pollOpen = clue.poll?.step.kind === "open";
 
   return (
     <section className={s.clue}>
@@ -63,6 +64,15 @@ export function CluePanel({
         </div>
       )}
 
+      {clue.poll && (
+        <PollControls
+          poll={clue.poll}
+          canOpen={step.kind === "closed" && step.reason === "correct"}
+          playerCount={game.players.length}
+          send={send}
+        />
+      )}
+
       <Status game={game} clue={clue} receivedAt={receivedAt} />
 
       <div className={s.actions}>
@@ -72,7 +82,7 @@ export function CluePanel({
               className={s.primary}
               shortcut="T"
               label={step.timer ? "Timer running" : `Start ${game.settings.buzzSeconds}s timer`}
-              disabled={step.timer !== null}
+              disabled={step.timer !== null || pollOpen}
               onPress={() => send({ type: "startTimer" })}
             />
             <KeyButton shortcut="S" label="Skip clue" onPress={() => send({ type: "skipClue" })} />
@@ -134,6 +144,73 @@ export function CluePanel({
   );
 }
 
+function PollControls({
+  poll: { question, options, step },
+  canOpen,
+  playerCount,
+  send,
+}: {
+  poll: Poll;
+  canOpen: boolean;
+  playerCount: number;
+  send: Send;
+}) {
+  const results = step.kind === "closed" ? pollResults(step.counts) : null;
+  return (
+    <div className={s.poll}>
+      <p>
+        <small>Poll</small>
+        {question}
+      </p>
+      {results ? (
+        <ul>
+          {options.map((option, i) => (
+            <li key={i} data-top={results[i]!.top}>
+              <span>{option}</span>
+              <b>{results[i]!.votes}</b>
+              <span>{Math.round(results[i]!.share * 100)}%</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={s.hint}>{options.join(" · ")}</p>
+      )}
+      <div className={s.row}>
+        {step.kind === "ready" && (
+          <KeyButton
+            shortcut="O"
+            label="Open poll"
+            disabled={!canOpen}
+            onPress={() => send({ type: "openPoll" })}
+          />
+        )}
+        {step.kind === "open" && (
+          <KeyButton
+            className={s.primary}
+            shortcut="O"
+            label="Close poll and show results"
+            onPress={() => send({ type: "closePoll" })}
+          />
+        )}
+        {/* No shortcut, because this throws the results away. */}
+        {step.kind === "closed" && (
+          <button disabled={!canOpen} onClick={() => send({ type: "openPoll" })}>
+            Ask again from zero
+          </button>
+        )}
+        {step.kind === "ready" && !canOpen && (
+          <span className={s.hint}>You can open it once someone gets this right.</span>
+        )}
+        {step.kind === "open" && (
+          <span>
+            {step.votes} of {count(playerCount, "player")} voted
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Status({
   game,
   clue,
@@ -150,7 +227,11 @@ function Status({
   if (step.kind === "live") {
     return (
       <p className={s.status}>
-        <b>Buzzers are live</b>
+        <b>
+          {clue.poll?.step.kind === "open"
+            ? "Buzzers are off until you close the poll"
+            : "Buzzers are live"}
+        </b>
         {seconds}
       </p>
     );

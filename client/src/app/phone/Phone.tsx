@@ -6,6 +6,7 @@ import {
   MAX_NAME_LENGTH,
   type PlayerCommand,
   type PlayerPhase,
+  type PlayerPoll,
   type PlayerView,
   type Team,
 } from "@/lib/protocol";
@@ -24,6 +25,13 @@ export function Phone() {
   const view = snapshot?.state;
   const joined = view?.me != null;
   useWakeLock(joined);
+  // Any teammate can answer, so the whole team is up, whoever pressed first.
+  const teamIsUp =
+    view?.phase.kind === "answering" && view.phase.team.id === view.me?.team?.id;
+  useEffect(() => {
+    // Android only: iPhones don't let web pages vibrate.
+    if (teamIsUp) navigator.vibrate?.([80, 50, 200]);
+  }, [teamIsUp]);
 
   return (
     <main className={s.phone}>
@@ -42,8 +50,15 @@ export function Phone() {
       {view?.me &&
         (view.phase.kind === "lobby" ? (
           <Lobby me={view.me} send={send} />
+        ) : view.poll ? (
+          <Poll poll={view.poll} send={send} />
         ) : (
-          <Buzzer me={view.me} phase={view.phase} online={connection === "online"} send={send} />
+          <Buzzer
+            phase={view.phase}
+            teamIsUp={teamIsUp}
+            online={connection === "online"}
+            send={send}
+          />
         ))}
       {view && connection !== "online" && (
         <p className={s.offline} role="status">
@@ -135,29 +150,40 @@ function Lobby({ me, send }: { me: Me; send: Send }) {
   );
 }
 
+function Poll({ poll, send }: { poll: PlayerPoll; send: Send }) {
+  return (
+    <section className={s.poll}>
+      <h2>{poll.question}</h2>
+      {poll.options.map((option, i) => (
+        <button
+          key={i}
+          aria-pressed={poll.choice === i}
+          onClick={() => send({ type: "vote", pollId: poll.id, option: i })}
+        >
+          {option}
+        </button>
+      ))}
+      <p role="status">{poll.choice === null ? "" : "You can change your vote until it closes."}</p>
+    </section>
+  );
+}
+
 type BuzzerPhase = Exclude<PlayerPhase, { kind: "lobby" }>;
 
 function Buzzer({
-  me,
   phase,
+  teamIsUp,
   online,
   send,
 }: {
-  me: Me;
   phase: BuzzerPhase;
+  teamIsUp: boolean;
   online: boolean;
   send: Send;
 }) {
   const [down, setDown] = useState(false);
   const lastSent = useRef(-BUZZ_INTERVAL_MS);
   const live = phase.kind === "live" && online;
-  // Any teammate can answer, so the whole team is up, whoever pressed first.
-  const teamIsUp = phase.kind === "answering" && phase.team.id === me.team?.id;
-
-  useEffect(() => {
-    // Android only: iPhones don't let web pages vibrate.
-    if (teamIsUp) navigator.vibrate?.([80, 50, 200]);
-  }, [teamIsUp]);
 
   // Mashing the button is fine; it just doesn't send more than 10 a second.
   const press = () => {

@@ -31,7 +31,20 @@ pub struct Clue {
     /// Takes over from `media` once the answer is revealed.
     #[serde(default, rename = "answerMedia")]
     pub answer_media: Option<Media>,
+    /// Something the host can ask everyone's phones once a team has answered.
+    #[serde(default)]
+    pub poll: Option<Poll>,
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Poll {
+    pub question: String,
+    pub options: Vec<String>,
+}
+
+/// More than this does not fit on a phone or beside the clue on the TV.
+const MAX_OPTIONS: usize = 6;
 
 pub struct Found<'a> {
     pub category: &'a Category,
@@ -73,6 +86,20 @@ impl Board {
                         return Err(format!(
                             "\"{title}\" for ${value} has the file \"{}\", which should start with \"/media/\".",
                             media.src
+                        ));
+                    }
+                }
+                if let Some(poll) = &clue.poll {
+                    if !(2..=MAX_OPTIONS).contains(&poll.options.len()) {
+                        return Err(format!(
+                            "\"{title}\" for ${value} has a poll with {} options, but it needs 2 to {MAX_OPTIONS}.",
+                            poll.options.len()
+                        ));
+                    }
+                    let mut texts = poll.options.iter().chain([&poll.question]);
+                    if texts.any(|text| text.trim().is_empty()) {
+                        return Err(format!(
+                            "\"{title}\" for ${value} has a poll with a blank question or option."
                         ));
                     }
                 }

@@ -272,7 +272,10 @@ impl Room {
             (PlayerCommand::Buzz { clue_id, attempt }, Some(id)) => {
                 game.buzz(id, clue_id, attempt) || ticked
             }
-            (PlayerCommand::Buzz { .. }, None) => ticked,
+            (PlayerCommand::Vote { poll_id, option }, Some(id)) => {
+                game.vote(id, poll_id, option) || ticked
+            }
+            (PlayerCommand::Buzz { .. } | PlayerCommand::Vote { .. }, None) => ticked,
             (PlayerCommand::Join { name }, Some(id)) => {
                 game.rename(id, &name);
                 true

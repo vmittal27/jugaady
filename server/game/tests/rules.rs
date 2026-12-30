@@ -788,6 +788,171 @@ fn a_game_saved_before_file_names_still_loads() {
     assert_eq!(restored.host_view(table.now, false, false), table.host());
 }
 
+/// Clue 0 has a poll with 2 options, clue 1 one with 4, and clue 2 has none.
+fn polling(table: &Table) -> Option<PollStep> {
+    match table.host().game.phase {
+        Phase::Clue { clue } => clue.poll.map(|p| p.step),
+        _ => None,
+    }
+}
+
+fn poll_on_phone(table: &Table, player_id: u32) -> Option<PlayerPoll> {
+    table.game.player_view(Some(player_id)).poll
+}
+
+#[test]
+fn a_poll_opens_only_after_a_correct_answer() {
+    let mut table = playing(2, 4);
+    table.open(0);
+    let refused = |table: &mut Table, when: &str| {
+        table.run(HostCommand::OpenPoll);
+        assert_eq!(polling(table), Some(PollStep::Ready), "{when}");
+        assert_eq!(table.clue().poll, None, "the TV is not told: {when}");
+    };
+    refused(&mut table, "before a buzz");
+    table.buzz(1);
+    refused(&mut table, "before the ruling");
+    table.judge(false);
+    refused(&mut table, "after a wrong answer");
+    table.buzz(2);
+    table.judge(false);
+    refused(&mut table, "when everyone missed");
+    table.run(HostCommand::RevealAnswer);
+    refused(&mut table, "after revealing what nobody got");
+    table.run(HostCommand::UndoRuling);
+    table.judge(true);
+    table.run(HostCommand::OpenPoll);
+    assert_eq!(polling(&table), Some(PollStep::Open { votes: 0 }));
+
+    let mut table = playing(2, 4);
+    table.open(2);
+    table.buzz(1);
+    table.judge(true);
+    table.run(HostCommand::OpenPoll);
+    assert_eq!(polling(&table), None, "this clue has no poll");
+    assert_eq!(poll_on_phone(&table, 1), None);
+}
+
+#[test]
+fn everyone_gets_one_vote_and_results_wait_for_the_close() {
+    let mut table = playing(2, 4);
+    table.open(1);
+    table.buzz(1);
+    table.judge(true);
+    table.run(HostCommand::OpenPoll);
+    let id = poll_on_phone(&table, 1).unwrap().id;
+    assert!(table.game.vote(1, id, 3));
+    assert!(!table.game.vote(1, id, 3), "nothing changed");
+    assert!(table.game.vote(1, id, 0), "a change of mind");
+    assert!(table.game.vote(2, id, 0));
+    assert!(table.game.vote(3, id, 2));
+    assert!(!table.game.vote(4, id, 4), "no such option");
+    assert!(!table.game.vote(4, id + 1, 0), "no such poll");
+    assert!(!table.game.vote(99, id, 0), "no such player");
+    assert_eq!(poll_on_phone(&table, 1).unwrap().choice, Some(0));
+    assert_eq!(poll_on_phone(&table, 4).unwrap().choice, None);
+    for poll in [polling(&table), table.clue().poll.map(|p| p.step)] {
+        assert_eq!(poll, Some(PollStep::Open { votes: 3 }));
+    }
+    table.run(HostCommand::ClosePoll);
+    let counts = vec![2, 0, 1, 0];
+    for poll in [polling(&table), table.clue().poll.map(|p| p.step)] {
+        assert_eq!(
+            poll,
+            Some(PollStep::Closed {
+                counts: counts.clone()
+            })
+        );
+    }
+    assert!(!table.game.vote(4, id, 0), "too late");
+    assert_eq!(poll_on_phone(&table, 1), None);
+    // Asking again starts from nothing, and old votes do not count.
+    table.run(HostCommand::OpenPoll);
+    assert_eq!(polling(&table), Some(PollStep::Open { votes: 0 }));
+    assert!(!table.game.vote(4, id, 0));
+}
+
+#[test]
+fn a_poll_and_the_scoring_leave_each_other_alone() {
+    let mut table = playing(2, 4);
+    table.open(0);
+    table.buzz(1);
+    table.judge(true);
+    table.run(HostCommand::OpenPoll);
+    let id = poll_on_phone(&table, 1).unwrap().id;
+    table.game.vote(2, id, 1);
+    let open = Some(PollStep::Open { votes: 1 });
+    assert_eq!((table.score(1), polling(&table)), (100, open.clone()));
+    table.run(HostCommand::UndoRuling);
+    assert_eq!((table.score(1), polling(&table)), (0, open.clone()));
+    table.judge(true);
+    table.run(HostCommand::ClosePoll);
+    let closed = Some(PollStep::Closed { counts: vec![0, 1] });
+    table.run(HostCommand::UndoRuling);
+    assert_eq!((table.score(1), polling(&table)), (0, closed.clone()));
+    table.judge(true);
+    // The results survive going to the board and back.
+    table.run(HostCommand::OpenPoll);
+    assert_eq!(polling(&table), Some(PollStep::Open { votes: 0 }));
+    table.run(HostCommand::BackToBoard);
+    assert_eq!(poll_on_phone(&table, 1), None, "leaving the clue closes it");
+    table.run(HostCommand::UndoRuling);
+    let nobody = PollStep::Closed { counts: vec![0, 0] };
+    assert_eq!(polling(&table), Some(nobody));
+}
+
+#[test]
+fn buzzers_wait_for_a_poll_left_open_by_an_undo() {
+    let mut table = playing(3, 3);
+    table.open(0);
+    table.buzz(1);
+    table.judge(true);
+    table.run(HostCommand::OpenPoll);
+    table.run(HostCommand::UndoRuling);
+    table.judge(false);
+    table.run(HostCommand::StartTimer);
+    table.wait(60_000);
+    assert_eq!(table.closed(), None, "the timer cannot be started");
+    assert!(!table.buzz(2));
+    table.run(HostCommand::ClosePoll);
+    assert!(table.buzz(2));
+    let fresh = Some(PollStep::Ready);
+    assert_eq!(polling(&table), fresh, "a new answer gets a new poll");
+}
+
+#[test]
+fn a_removed_players_vote_goes_too_and_a_new_clue_starts_clean() {
+    let mut table = playing(2, 4);
+    table.open(0);
+    table.buzz(1);
+    table.judge(true);
+    table.run(HostCommand::OpenPoll);
+    let id = poll_on_phone(&table, 1).unwrap().id;
+    table.game.vote(4, id, 0);
+    table.run(HostCommand::RemovePlayer { player_id: 4 });
+    assert_eq!(polling(&table), Some(PollStep::Open { votes: 0 }));
+    table.run(HostCommand::BackToBoard);
+    table.open(1);
+    assert_eq!(polling(&table), Some(PollStep::Ready));
+}
+
+#[test]
+fn a_game_saved_before_polls_still_loads() {
+    let mut table = playing(2, 4);
+    table.open(2);
+    let mut saved = serde_json::to_value(&table.game).unwrap();
+    for field in ["poll", "last_poll_id"] {
+        saved.as_object_mut().unwrap().remove(field).unwrap();
+    }
+    for category in saved["board"]["categories"].as_array_mut().unwrap() {
+        for clue in category["clues"].as_array_mut().unwrap() {
+            clue.as_object_mut().unwrap().remove("poll").unwrap();
+        }
+    }
+    let restored: Game = serde_json::from_value(saved).unwrap();
+    assert_eq!(restored.host_view(table.now, false, false), table.host());
+}
+
 #[test]
 fn a_bad_clue_file_says_what_is_wrong_and_changes_nothing() {
     let sample = include_str!("../sample-board.json");
@@ -805,6 +970,10 @@ fn a_bad_clue_file_says_what_is_wrong_and_changes_nothing() {
     assert!(typo.contains("anwser") && typo.contains("line"), "{typo}");
     let path = error(sample.replacen("/media/", "media/", 1));
     assert!(path.contains("should start with"), "{path}");
+    let lonely = error(sample.replacen("[\"Yes\", \"No\"]", "[\"Yes\"]", 1));
+    assert!(lonely.contains("needs 2 to 6"), "{lonely}");
+    let blank = error(sample.replacen("Should that answer count?", " ", 1));
+    assert!(blank.contains("blank question"), "{blank}");
     let short = error("{\"categories\": []}".to_owned());
     assert_eq!(short, "There are 0 categories, but the board needs 5.");
     table.run(HostCommand::LoadBoard {

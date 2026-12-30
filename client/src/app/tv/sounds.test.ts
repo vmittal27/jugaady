@@ -16,6 +16,7 @@ const clue = (step: ClueStep, lockedOutTeamIds: number[] = [], clueId = 0): Phas
     playback: { playing: false, restarts: 0, error: null },
     lockedOutTeamIds,
     step,
+    poll: null,
   },
 });
 const timer = { remainingMs: 5000, durationMs: 5000 };

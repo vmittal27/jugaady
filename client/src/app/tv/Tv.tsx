@@ -2,8 +2,8 @@
 
 import QRCode from "qrcode";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { count, money } from "@/lib/format";
-import type { ActiveClue, GameView, Phase, Team, Timer, TvCommand } from "@/lib/protocol";
+import { count, money, pollResults } from "@/lib/format";
+import type { ActiveClue, GameView, Phase, Poll, Team, Timer, TvCommand } from "@/lib/protocol";
 import { useCountdown, useTvGame } from "@/lib/useGame";
 import { ClueMedia } from "./ClueMedia";
 import { Fit } from "./Fit";
@@ -29,6 +29,7 @@ export function Tv() {
                 key={game.phase.clue.clueId}
                 clue={game.phase.clue}
                 teams={game.teams}
+                playerCount={game.players.length}
                 receivedAt={snapshot!.receivedAt}
                 send={send}
               />
@@ -149,11 +150,13 @@ function Board({ game }: { game: GameView }) {
 function Clue({
   clue,
   teams,
+  playerCount,
   receivedAt,
   send,
 }: {
   clue: ActiveClue;
   teams: Team[];
+  playerCount: number;
   receivedAt: number;
   send: (message: TvCommand) => void;
 }) {
@@ -179,7 +182,7 @@ function Clue({
   return (
     <section className={s.clue}>
       <div ref={panel} className={s.cluePanel} />
-      <div className={s.clueContent}>
+      <div className={s.clueContent} data-poll={clue.poll !== null}>
         {!(showsPicture && answer !== null) && (
           <Fit className={s.clueText} max={showsPicture ? 60 : 104}>
             {clue.text}
@@ -202,6 +205,7 @@ function Clue({
           </div>
         )}
       </div>
+      {clue.poll && <PollPanel poll={clue.poll} playerCount={playerCount} />}
       <Status clue={clue} teams={teams} />
       {step.kind !== "closed" && step.timer && (
         <CountdownLights
@@ -211,6 +215,40 @@ function Clue({
         />
       )}
     </section>
+  );
+}
+
+/** Sits beside the clue, so the answer and its clip can still be shown. */
+function PollPanel({
+  poll: { question, options, step },
+  playerCount,
+}: {
+  poll: Poll;
+  playerCount: number;
+}) {
+  const results = step.kind === "closed" ? pollResults(step.counts) : null;
+  return (
+    <div className={s.poll}>
+      <Fit className={s.pollQuestion} max={56}>
+        {question}
+      </Fit>
+      <ul>
+        {options.map((option, i) => (
+          <li key={i} data-top={results?.[i]!.top ?? false}>
+            {results && <i style={{ width: `${results[i]!.share * 100}%` }} />}
+            <Fit className={s.pollOption} max={46}>
+              {option}
+            </Fit>
+            {results && <b>{results[i]!.votes}</b>}
+          </li>
+        ))}
+      </ul>
+      <p>
+        {step.kind === "open"
+          ? `Vote on your phone: ${step.votes} of ${playerCount} in`
+          : count(results?.reduce((sum, r) => sum + r.votes, 0) ?? 0, "vote")}
+      </p>
+    </div>
   );
 }
 

@@ -288,6 +288,40 @@ details.card {
 .media p {
   flex-basis: 100%;
 }
+.poll {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 10px;
+  font-size: 20px;
+}
+.poll small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+.poll .row {
+  align-items: center;
+  font-size: 16px;
+}
+.poll ul {
+  list-style: none;
+  padding: 0;
+}
+.poll li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px 64px;
+  gap: 8px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.poll li span:first-child {
+  text-align: left;
+}
+.poll li[data-top="true"] {
+  color: var(--gold);
+}
 .status {
   display: flex;
   align-items: center;

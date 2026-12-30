@@ -52,6 +52,16 @@ In the lobby, use **Load clues from a file** on the host panel. Copy
 `server/game/sample-board.json` for the format, and keep the real one out of the
 repository. Put any audio or video in `client/public/media`.
 
+A clue can also have a poll, with 2 to 6 options:
+
+```
+"poll": { "question": "Should that answer count?", "options": ["Yes", "No"] }
+```
+
+After a correct answer, **Open poll** on the host panel puts it on every phone, in
+place of the buzzer. The results show on the host panel and the TV when you close it.
+Polls never change the scores.
+
 ## Test it
 
 ```

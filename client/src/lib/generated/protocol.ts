@@ -8,7 +8,7 @@ answer: string | null,
 /**
  * The clip to play now: the answer's once it is revealed, if it has one.
  */
-media: Media | null, answerHasMedia: boolean, playback: Playback, lockedOutTeamIds: Array<number>, step: ClueStep, };
+media: Media | null, answerHasMedia: boolean, playback: Playback, lockedOutTeamIds: Array<number>, step: ClueStep, poll: Poll | null, };
 
 /**
  * The clue file in use. `loadedAt` is milliseconds since 1970.
@@ -35,7 +35,7 @@ controlTeamId: number | null, phase: Phase, };
  */
 export type Hello = { "role": "host", secret: string, } | { "role": "tv" } | { "role": "player", token: string | null, };
 
-export type HostCommand = { "type": "loadBoard", name: string, json: string, } | { "type": "updateSettings", settings: Settings, } | { "type": "assignTeams" } | { "type": "movePlayer", playerId: number, teamId: number | null, } | { "type": "removePlayer", playerId: number, } | { "type": "removeAllPlayers" } | { "type": "startGame" } | { "type": "openClue", clueId: number, } | { "type": "startTimer" } | { "type": "judge", correct: boolean, } | { "type": "undoRuling" } | { "type": "skipClue" } | { "type": "putBackClue" } | { "type": "revealAnswer" } | { "type": "backToBoard" } | { "type": "mediaControl", action: MediaAction, } | { "type": "setScore", teamId: number, score: number, } | { "type": "endGame" } | { "type": "newGame" } | { "type": "addTestPlayers", count: number, } | { "type": "testBuzz", teamId: number | null, };
+export type HostCommand = { "type": "loadBoard", name: string, json: string, } | { "type": "updateSettings", settings: Settings, } | { "type": "assignTeams" } | { "type": "movePlayer", playerId: number, teamId: number | null, } | { "type": "removePlayer", playerId: number, } | { "type": "removeAllPlayers" } | { "type": "startGame" } | { "type": "openClue", clueId: number, } | { "type": "startTimer" } | { "type": "judge", correct: boolean, } | { "type": "undoRuling" } | { "type": "skipClue" } | { "type": "putBackClue" } | { "type": "revealAnswer" } | { "type": "backToBoard" } | { "type": "openPoll" } | { "type": "closePoll" } | { "type": "mediaControl", action: MediaAction, } | { "type": "setScore", teamId: number, score: number, } | { "type": "endGame" } | { "type": "newGame" } | { "type": "addTestPlayers", count: number, } | { "type": "testBuzz", teamId: number | null, } | { "type": "testVotes" };
 
 export type HostView = { settings: Settings, tvConnected: boolean, canUndo: boolean, 
 /**
@@ -83,13 +83,23 @@ export type Player = { id: number, name: string, teamId: number | null, };
 /**
  * Joining again from the lobby changes the player's name.
  */
-export type PlayerCommand = { "type": "join", name: string, } | { "type": "buzz", clueId: number, attempt: number, };
+export type PlayerCommand = { "type": "join", name: string, } | { "type": "buzz", clueId: number, attempt: number, } | { "type": "vote", pollId: number, option: number, };
 
 /**
  * Phones only show the buzzer: everything else is on the TV. `waiting` means
  * there is nothing this player can buzz for right now.
  */
 export type PlayerPhase = { "kind": "lobby" } | { "kind": "waiting" } | { "kind": "live", clueId: number, attempt: number, } | { "kind": "answering", team: Team, };
+
+export type PlayerPoll = { 
+/**
+ * Goes up with every poll, so that late votes can be told apart.
+ */
+id: number, question: string, options: Array<string>, 
+/**
+ * The position of the option this player picked.
+ */
+choice: number | null, };
 
 /**
  * What one phone shows. It never includes the clue or its answer.
@@ -98,7 +108,18 @@ export type PlayerView = {
 /**
  * Null until this phone has joined, or if the host removed the player.
  */
-me: Me | null, phase: PlayerPhase, };
+me: Me | null, phase: PlayerPhase, 
+/**
+ * Set while a poll is open, when it takes the place of the buzzer.
+ */
+poll: PlayerPoll | null, };
+
+/**
+ * The clue's poll. It has nothing to do with the ruling or the scores.
+ */
+export type Poll = { question: string, options: Array<string>, step: PollStep, };
+
+export type PollStep = { "kind": "ready" } | { "kind": "open", votes: number, } | { "kind": "closed", counts: Array<number>, };
 
 /**
  * The phone keeps the `joined` token, so it can come back as the same player.

@@ -86,6 +86,27 @@ message! {
 }
 
 message! {
+    /// The clue's poll. It has nothing to do with the ruling or the scores.
+    pub struct Poll {
+        pub question: String,
+        pub options: Vec<String>,
+        pub step: PollStep,
+    }
+}
+
+message! {
+    #[serde(tag = "kind", rename_all_fields = "camelCase")]
+    pub enum PollStep {
+        /// Not opened yet. Only the host is told that there is one.
+        Ready,
+        /// Only the number of votes, so that the result stays a surprise.
+        Open { votes: u32 },
+        /// The votes for each option, in the same order.
+        Closed { counts: Vec<u32> },
+    }
+}
+
+message! {
     pub struct ActiveClue {
         pub clue_id: u32,
         pub category: String,
@@ -99,11 +120,13 @@ message! {
         pub playback: Playback,
         pub locked_out_team_ids: Vec<u32>,
         pub step: ClueStep,
+        pub poll: Option<Poll>,
     }
 }
 
 message! {
     #[serde(tag = "kind", rename_all_fields = "camelCase")]
+    #[allow(clippy::large_enum_variant)] // there is only ever one at a time
     pub enum Phase {
         Lobby,
         Board,
@@ -201,6 +224,19 @@ message! {
         /// Null until this phone has joined, or if the host removed the player.
         pub me: Option<Me>,
         pub phase: PlayerPhase,
+        /// Set while a poll is open, when it takes the place of the buzzer.
+        pub poll: Option<PlayerPoll>,
+    }
+}
+
+message! {
+    pub struct PlayerPoll {
+        /// Goes up with every poll, so that late votes can be told apart.
+        pub id: u32,
+        pub question: String,
+        pub options: Vec<String>,
+        /// The position of the option this player picked.
+        pub choice: Option<u32>,
     }
 }
 
@@ -269,6 +305,9 @@ message! {
         PutBackClue,
         RevealAnswer,
         BackToBoard,
+        /// Works once someone has got the clue right. Opening it again starts a new vote.
+        OpenPoll,
+        ClosePoll,
         MediaControl { action: MediaAction },
         SetScore { team_id: u32, score: i32 },
         EndGame,
@@ -276,6 +315,7 @@ message! {
         /// Ignored unless `testPlayers` is on, like `testBuzz`.
         AddTestPlayers { count: u32 },
         TestBuzz { team_id: Option<u32> },
+        TestVotes,
     }
 }
 
@@ -293,5 +333,7 @@ message! {
     pub enum PlayerCommand {
         Join { name: String },
         Buzz { clue_id: u32, attempt: u32 },
+        /// Voting again changes the vote.
+        Vote { poll_id: u32, option: u32 },
     }
 }

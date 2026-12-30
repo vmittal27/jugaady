@@ -384,6 +384,9 @@ function TestPlayers({ game, send }: { game: HostView; send: Send }) {
         <button onClick={() => send({ type: "addTestPlayers", count: 1 })}>Add player</button>
         <button onClick={() => send({ type: "addTestPlayers", count: 10 })}>Add 10</button>
       </div>
+      {clue?.poll?.step.kind === "open" && (
+        <button onClick={() => send({ type: "testVotes" })}>Fake players vote</button>
+      )}
       {clue && (
         <div className={s.row}>
           <button disabled={!live} onClick={() => send({ type: "testBuzz", teamId: null })}>

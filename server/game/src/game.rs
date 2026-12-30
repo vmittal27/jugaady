@@ -1,8 +1,8 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::board::{Board, CLUE_COUNT, Clue, VALUES};
+use crate::board::{Board, CLUE_COUNT, Clue, Found, VALUES};
 use crate::protocol::*;
 
 const TEAM_STYLES: [(&str, &str); 10] = [
@@ -40,7 +40,22 @@ pub struct Game {
     clue: Option<OpenClue>,
     played: BTreeSet<u32>,
     undo: Option<Undo>,
+    /// Apart from the clue, so that undoing a ruling leaves it alone.
+    #[serde(default)]
+    poll: Option<OpenPoll>,
+    #[serde(default)]
+    last_poll_id: u32,
     next_player_id: u32,
+}
+
+/// The latest poll, kept after it closes for its results.
+#[derive(Serialize, Deserialize)]
+struct OpenPoll {
+    id: u32,
+    clue_id: u32,
+    open: bool,
+    /// The option each player picked.
+    votes: BTreeMap<u32, u32>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -178,6 +193,8 @@ impl Game {
             clue: None,
             played: BTreeSet::new(),
             undo: None,
+            poll: None,
+            last_poll_id: 0,
             next_player_id: 1,
         };
         game.sync_teams();
@@ -305,9 +322,11 @@ impl Game {
         if !matches!(clue.step, Step::Live { .. })
             || (clue.clue_id, clue.attempt) != (clue_id, attempt)
             || clue.locked_out.contains(&team_id)
+            || self.poll.as_ref().is_some_and(|p| p.open)
         {
             return false;
         }
+        self.poll = None; // it was about the answer before this one
         clue.step = Step::Answering {
             player_name: player.name.clone(),
             team_id,
@@ -346,6 +365,53 @@ impl Game {
             Step::Closed { .. } => {}
         }
         true
+    }
+
+    /// Returns true if this changed the player's vote.
+    pub fn vote(&mut self, player_id: u32, poll_id: u32, option: u32) -> bool {
+        if !self.has_player(player_id) {
+            return false;
+        }
+        let Some(poll) = self.poll.as_mut().filter(|p| p.open && p.id == poll_id) else {
+            return false;
+        };
+        let found = self.board.find(poll.clue_id);
+        let options = found.and_then(|f| f.clue.poll.as_ref().map(|p| p.options.len()));
+        options.is_some_and(|count| (option as usize) < count)
+            && poll.votes.insert(player_id, option) != Some(option)
+    }
+
+    fn open_poll(&mut self) {
+        let Some(clue) = &self.clue else { return };
+        let has_poll = |f: Found| f.clue.poll.is_some();
+        if !self.board.find(clue.clue_id).is_some_and(has_poll)
+            || self.poll.as_ref().is_some_and(|p| p.open)
+        {
+            return;
+        }
+        let got_it = matches!(
+            clue.step,
+            Step::Closed {
+                reason: ClosedReason::Correct,
+                ..
+            }
+        );
+        if !got_it {
+            return;
+        }
+        self.last_poll_id += 1;
+        self.poll = Some(OpenPoll {
+            id: self.last_poll_id,
+            clue_id: clue.clue_id,
+            open: true,
+            votes: BTreeMap::new(),
+        });
+    }
+
+    fn close_poll(&mut self) {
+        if let Some(poll) = &mut self.poll {
+            poll.open = false;
+        }
     }
 
     pub fn handle_tv(&mut self, command: TvCommand) {
@@ -400,7 +466,12 @@ impl Game {
                 }
             }
 
-            HostCommand::RemovePlayer { player_id } => self.players.retain(|p| p.id != player_id),
+            HostCommand::RemovePlayer { player_id } => {
+                self.players.retain(|p| p.id != player_id);
+                if let Some(poll) = &mut self.poll {
+                    poll.votes.remove(&player_id);
+                }
+            }
 
             HostCommand::RemoveAllPlayers => {
                 if self.stage == Stage::Lobby {
@@ -418,6 +489,7 @@ impl Game {
                     && !self.played.contains(&clue_id)
                 {
                     self.undo = None;
+                    self.poll = None;
                     self.clue = Some(OpenClue {
                         clue_id,
                         attempt: 1,
@@ -431,7 +503,7 @@ impl Game {
             HostCommand::StartTimer => match self.clue.as_mut().map(|c| &mut c.step) {
                 Some(Step::Live {
                     deadline: deadline @ None,
-                }) => {
+                }) if self.poll.as_ref().is_none_or(|p| !p.open) => {
                     *deadline = Some(Deadline::after(self.settings.buzz_seconds, now));
                 }
                 Some(Step::Answering {
@@ -472,11 +544,15 @@ impl Game {
             HostCommand::BackToBoard => {
                 if let Some(clue) = self.clue.take_if(|c| matches!(c.step, Step::Closed { .. })) {
                     self.played.insert(clue.clue_id);
+                    self.close_poll();
                     if self.played.len() == CLUE_COUNT {
                         self.stage = Stage::GameOver;
                     }
                 }
             }
+
+            HostCommand::OpenPoll => self.open_poll(),
+            HostCommand::ClosePoll => self.close_poll(),
 
             HostCommand::MediaControl { action } => {
                 if let Some(clue) = &mut self.clue
@@ -503,6 +579,7 @@ impl Game {
                 if self.stage == Stage::Playing {
                     self.clue = None;
                     self.undo = None;
+                    self.poll = None;
                     self.stage = Stage::GameOver;
                 }
             }
@@ -511,6 +588,7 @@ impl Game {
                 self.stage = Stage::Lobby;
                 self.clue = None;
                 self.undo = None;
+                self.poll = None;
                 self.control_team_id = None;
                 self.teams.clear();
                 self.shuffled = false;
@@ -522,7 +600,9 @@ impl Game {
             }
 
             // Fake players belong to the server, not the rules.
-            HostCommand::AddTestPlayers { .. } | HostCommand::TestBuzz { .. } => {}
+            HostCommand::AddTestPlayers { .. }
+            | HostCommand::TestBuzz { .. }
+            | HostCommand::TestVotes => {}
         }
     }
 
@@ -653,6 +733,7 @@ impl Game {
                 answer_has_media: found.clue.answer_media.is_some(),
                 playback: open.playback.clone(),
                 locked_out_team_ids: open.locked_out.clone(),
+                poll: self.poll_view(open.clue_id, found.clue, for_host),
                 step: match &open.step {
                     Step::Live { deadline } => ClueStep::Live {
                         attempt: open.attempt,
@@ -681,6 +762,39 @@ impl Game {
                 },
             },
         }
+    }
+
+    fn poll_view(&self, clue_id: u32, clue: &Clue, for_host: bool) -> Option<Poll> {
+        let question = clue.poll.as_ref()?;
+        let step = match self.poll.as_ref().filter(|p| p.clue_id == clue_id) {
+            None if for_host => PollStep::Ready,
+            None => return None,
+            Some(poll) if poll.open => PollStep::Open {
+                votes: poll.votes.len() as u32,
+            },
+            Some(poll) => {
+                let votes = |i| poll.votes.values().filter(|&&v| v == i).count() as u32;
+                PollStep::Closed {
+                    counts: (0..question.options.len() as u32).map(votes).collect(),
+                }
+            }
+        };
+        Some(Poll {
+            question: question.question.clone(),
+            options: question.options.clone(),
+            step,
+        })
+    }
+
+    fn player_poll(&self, player_id: u32) -> Option<PlayerPoll> {
+        let poll = self.poll.as_ref().filter(|p| p.open)?;
+        let question = self.board.find(poll.clue_id)?.clue.poll.as_ref()?;
+        Some(PlayerPoll {
+            id: poll.id,
+            question: question.question.clone(),
+            options: question.options.clone(),
+            choice: poll.votes.get(&player_id).copied(),
+        })
     }
 
     fn view(&self, for_host: bool, now: i64) -> GameView {
@@ -737,6 +851,7 @@ impl Game {
                     .collect(),
             }),
             phase: self.player_phase(me.and_then(|me| me.team_id)),
+            poll: me.and_then(|me| self.player_poll(me.id)),
         }
     }
 

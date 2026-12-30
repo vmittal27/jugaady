@@ -3,8 +3,8 @@
     {
       "title": "New Year's Eve",
       "clues": [
-        { "text": "First lowered in 1907, this drops in Times Square as midnight approaches", "answer": "The ball", "answerMedia": { "kind": "video", "src": "/media/video-1.mp4" } },
-        { "text": "This Scottish poet is credited with the words to \"Auld Lang Syne\"", "answer": "Robert Burns", "answerMedia": { "kind": "audio", "src": "/media/tune-1.m4a" } },
+        { "text": "First lowered in 1907, this drops in Times Square as midnight approaches", "answer": "The ball", "answerMedia": { "kind": "video", "src": "/media/video-1.mp4" }, "poll": { "question": "Should that answer count?", "options": ["Yes", "No"] } },
+        { "text": "This Scottish poet is credited with the words to \"Auld Lang Syne\"", "answer": "Robert Burns", "answerMedia": { "kind": "audio", "src": "/media/tune-1.m4a" }, "poll": { "question": "How many points was that worth?", "options": ["All of them", "Half", "A pity point", "Nothing"] } },
         { "text": "In Spain, tradition calls for eating 12 of these at midnight, one with each chime", "answer": "Grapes" },
         { "text": "The bubbly poured at midnight is named for a region in this country", "answer": "France" },
         { "text": "The calendar most of the world uses today is named for this pope", "answer": "Gregory XIII" },
