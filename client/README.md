@@ -25,6 +25,10 @@ The first start takes a couple of minutes while the server compiles. The game is
 `server/.wrangler`, so it is still there after a restart. To start clean, click
 **New game** and then **Remove everyone**.
 
+Once nobody has been connected for 2 hours, the game ends and everything is deleted:
+players, scores, settings and the clues you loaded. An open host panel or TV window
+counts as connected while its computer is awake.
+
 To choose your own passcode:
 
 ```
