@@ -138,7 +138,12 @@ function TimerSettings({ settings, send }: { settings: Settings; send: Send }) {
 
 function Lobby({ game, send }: { game: HostView; send: Send }) {
   const { settings, players, teams } = game;
-  const tooFew = players.length < settings.teamCount;
+  const waiting = players.filter((p) => p.teamId === null).length;
+  const sizes = teams.map((t) => players.filter((p) => p.teamId === t.id).length);
+  const anyPicked = waiting < players.length;
+  const tooFew = players.length < teams.length;
+  // Whoever is waiting is put on the smallest teams at the start.
+  const canStart = sizes.filter((size) => size === 0).length <= waiting;
   return (
     <div className={s.lobby}>
       <section className={s.card}>
@@ -155,27 +160,32 @@ function Lobby({ game, send }: { game: HostView; send: Send }) {
         />
         <TimerSettings settings={settings} send={send} />
         <button
-          className={teams.length === 0 ? s.primary : undefined}
+          className={anyPicked ? undefined : s.primary}
           disabled={tooFew}
           onClick={() => send({ type: "assignTeams" })}
         >
-          {teams.length === 0
-            ? "Assign teams"
-            : teams.length === settings.teamCount
-              ? "Shuffle teams"
-              : `Reassign into ${settings.teamCount} teams`}
+          Shuffle everyone into teams
         </button>
-        {tooFew && <p className={s.hint}>You need at least one player per team.</p>}
+        <p className={s.hint}>Or pick each player’s team from the list.</p>
         <button
-          className={teams.length > 0 ? s.primary : undefined}
-          disabled={teams.length === 0}
+          className={anyPicked ? s.primary : undefined}
+          disabled={!canStart}
           onClick={() => send({ type: "startGame" })}
         >
           Start game
         </button>
+        {!canStart && <p className={s.hint}>Every team needs at least one player.</p>}
+        {canStart && waiting > 0 && (
+          <p className={s.hint}>
+            {count(waiting, "player")} without a team will go to the smallest teams.
+          </p>
+        )}
       </section>
       <section className={s.card}>
         <h2>{count(players.length, "player")}</h2>
+        {anyPicked && (
+          <p className={s.hint}>{teams.map((t, i) => `${t.name} ${sizes[i]}`).join(" · ")}</p>
+        )}
         <Players game={game} send={send} />
         {players.length > 0 && (
           <ConfirmButton
@@ -235,21 +245,24 @@ function Players({ game, send }: { game: HostView; send: Send }) {
       {sorted.map((p) => (
         <li key={p.id} style={teamColor(teams.find((t) => t.id === p.teamId))}>
           <span>{p.name}</span>
-          {teams.length > 0 && (
-            <select
-              aria-label={`Team for ${p.name}`}
-              value={p.teamId ?? ""}
-              onChange={(e) =>
-                send({ type: "movePlayer", playerId: p.id, teamId: Number(e.target.value) })
-              }
-            >
-              {teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <select
+            aria-label={`Team for ${p.name}`}
+            value={p.teamId ?? ""}
+            onChange={(e) =>
+              send({
+                type: "movePlayer",
+                playerId: p.id,
+                teamId: e.target.value ? Number(e.target.value) : null,
+              })
+            }
+          >
+            {game.phase.kind === "lobby" && <option value="">No team</option>}
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
           <button
             className={s.quiet}
             aria-label={`Remove ${p.name}`}

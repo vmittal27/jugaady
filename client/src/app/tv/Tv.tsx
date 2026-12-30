@@ -78,6 +78,7 @@ function useJoinCode() {
 function Lobby({ game }: { game: GameView }) {
   const join = useJoinCode();
   const { players, teams } = game;
+  const waiting = players.filter((p) => p.teamId === null);
 
   return (
     <section className={s.lobby}>
@@ -89,26 +90,33 @@ function Lobby({ game }: { game: GameView }) {
       </div>
       <div className={s.roster}>
         <h2>{count(players.length, "player")}</h2>
-        {teams.length === 0 ? (
+        {waiting.length === players.length ? (
           <ul className={s.names}>
             {players.map((p) => (
               <li key={p.id}>{p.name}</li>
             ))}
           </ul>
         ) : (
-          <div className={s.teams} data-many={teams.length > 5}>
-            {teams.map((team) => (
-              <div key={team.id} className={s.team} style={teamColor(team)}>
-                <h3>{team.name}</h3>
-                <Fit className={s.teamNames} max={40}>
-                  {players
-                    .filter((p) => p.teamId === team.id)
-                    .map((p) => p.name)
-                    .join(", ")}
-                </Fit>
-              </div>
-            ))}
-          </div>
+          <>
+            <div className={s.teams} data-many={teams.length > 5}>
+              {teams.map((team) => (
+                <div key={team.id} className={s.team} style={teamColor(team)}>
+                  <h3>{team.name}</h3>
+                  <Fit className={s.teamNames} max={40}>
+                    {players
+                      .filter((p) => p.teamId === team.id)
+                      .map((p) => p.name)
+                      .join(", ")}
+                  </Fit>
+                </div>
+              ))}
+            </div>
+            {waiting.length > 0 && (
+              <Fit className={s.waiting} max={32}>
+                No team yet: {waiting.map((p) => p.name).join(", ")}
+              </Fit>
+            )}
+          </>
         )}
       </div>
     </section>

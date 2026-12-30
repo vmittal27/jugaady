@@ -253,8 +253,10 @@ message! {
         /// `json` is the text of a clue file.
         LoadBoard { name: String, json: String },
         UpdateSettings { settings: Settings },
+        /// Shuffles everyone into teams, whatever team they were on.
         AssignTeams,
-        MovePlayer { player_id: u32, team_id: u32 },
+        /// A null team takes the player off their team, which only works in the lobby.
+        MovePlayer { player_id: u32, team_id: Option<u32> },
         RemovePlayer { player_id: u32 },
         RemoveAllPlayers,
         StartGame,

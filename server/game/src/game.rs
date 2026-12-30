@@ -31,6 +31,10 @@ pub struct Game {
     settings: Settings,
     players: Vec<Player>,
     teams: Vec<Team>,
+    /// Whether the host had everyone shuffled into teams. If not, they are picking
+    /// teams by hand, and new players wait to be picked.
+    #[serde(default)]
+    shuffled: bool,
     control_team_id: Option<u32>,
     stage: Stage,
     clue: Option<OpenClue>,
@@ -157,7 +161,7 @@ fn pick(count: usize, random: fn() -> f64) -> usize {
 
 impl Game {
     pub fn new(board: Board) -> Self {
-        Game {
+        let mut game = Game {
             board,
             board_file: None,
             board_error: None,
@@ -168,13 +172,44 @@ impl Game {
             },
             players: vec![],
             teams: vec![],
+            shuffled: false,
             control_team_id: None,
             stage: Stage::Lobby,
             clue: None,
             played: BTreeSet::new(),
             undo: None,
             next_player_id: 1,
+        };
+        game.sync_teams();
+        game
+    }
+
+    /// In the lobby, makes the teams match the settings. Games saved by older versions
+    /// need this too, as they had no teams until the first shuffle.
+    pub fn sync_teams(&mut self) {
+        if self.stage != Stage::Lobby {
+            return;
         }
+        let count = self.settings.team_count as usize;
+        self.teams.truncate(count);
+        for (id, (name, color)) in (1..).zip(&TEAM_STYLES[..count]).skip(self.teams.len()) {
+            self.teams.push(Team {
+                id,
+                name: name.to_string(),
+                color: color.to_string(),
+                score: 0,
+            });
+        }
+        for player in &mut self.players {
+            player
+                .team_id
+                .take_if(|id| self.teams.iter().all(|t| t.id != *id));
+        }
+    }
+
+    fn smallest_team(&self) -> Option<u32> {
+        let ids = self.teams.iter().map(|t| t.id);
+        ids.min_by_key(|&id| self.team_size(id))
     }
 
     pub fn players(&self) -> &[Player] {
@@ -209,11 +244,8 @@ impl Game {
         let name = self.free_name(name, None)?;
         let id = self.next_player_id;
         self.next_player_id += 1;
-        let team_id = self
-            .teams
-            .iter()
-            .map(|t| t.id)
-            .min_by_key(|&id| self.team_size(id));
+        let picking = self.stage == Stage::Lobby && !self.shuffled;
+        let team_id = self.smallest_team().filter(|_| !picking);
         self.players.push(Player { id, name, team_id });
         Some(id)
     }
@@ -352,15 +384,19 @@ impl Game {
                     buzz_seconds: settings.buzz_seconds.clamp(1, 10),
                     answer_seconds: settings.answer_seconds.clamp(1, 10),
                 };
+                self.sync_teams();
             }
 
             HostCommand::AssignTeams => self.assign_teams(random),
 
             HostCommand::MovePlayer { player_id, team_id } => {
-                if self.team(team_id).is_some()
-                    && let Some(player) = self.players.iter_mut().find(|p| p.id == player_id)
+                let allowed = match team_id {
+                    Some(id) => self.team(id).is_some(),
+                    None => self.stage == Stage::Lobby,
+                };
+                if allowed && let Some(player) = self.players.iter_mut().find(|p| p.id == player_id)
                 {
-                    player.team_id = Some(team_id);
+                    player.team_id = team_id;
                 }
             }
 
@@ -369,16 +405,11 @@ impl Game {
             HostCommand::RemoveAllPlayers => {
                 if self.stage == Stage::Lobby {
                     self.players.clear();
-                    self.teams.clear();
+                    self.shuffled = false;
                 }
             }
 
-            HostCommand::StartGame => {
-                if self.stage == Stage::Lobby && !self.teams.is_empty() {
-                    self.stage = Stage::Playing;
-                    self.control_team_id = Some(self.teams[pick(self.teams.len(), random)].id);
-                }
-            }
+            HostCommand::StartGame => self.start(random),
 
             HostCommand::OpenClue { clue_id } => {
                 if self.stage == Stage::Playing
@@ -482,10 +513,12 @@ impl Game {
                 self.undo = None;
                 self.control_team_id = None;
                 self.teams.clear();
+                self.shuffled = false;
                 self.played.clear();
                 for player in &mut self.players {
                     player.team_id = None;
                 }
+                self.sync_teams();
             }
 
             // Fake players belong to the server, not the rules.
@@ -498,15 +531,7 @@ impl Game {
         if self.stage != Stage::Lobby || self.players.len() < count {
             return;
         }
-        self.teams = (1..)
-            .zip(&TEAM_STYLES[..count])
-            .map(|(id, (name, color))| Team {
-                id,
-                name: name.to_string(),
-                color: color.to_string(),
-                score: 0,
-            })
-            .collect();
+        self.shuffled = true;
         let mut order: Vec<usize> = (0..self.players.len()).collect();
         for i in (1..order.len()).rev() {
             order.swap(i, pick(i + 1, random));
@@ -514,6 +539,22 @@ impl Game {
         for (i, player) in order.into_iter().enumerate() {
             self.players[player].team_id = Some(self.teams[i % count].id);
         }
+    }
+
+    /// Anyone without a team goes to the smallest. Every team needs a player.
+    fn start(&mut self, random: fn() -> f64) {
+        let empty = self.teams.iter().filter(|t| self.team_size(t.id) == 0);
+        let waiting = self.players.iter().filter(|p| p.team_id.is_none());
+        if self.stage != Stage::Lobby || empty.count() > waiting.count() {
+            return;
+        }
+        for i in 0..self.players.len() {
+            if self.players[i].team_id.is_none() {
+                self.players[i].team_id = self.smallest_team();
+            }
+        }
+        self.stage = Stage::Playing;
+        self.control_team_id = Some(self.teams[pick(self.teams.len(), random)].id);
     }
 
     fn judge(&mut self, correct: bool) {

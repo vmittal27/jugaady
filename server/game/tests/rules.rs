@@ -11,7 +11,8 @@ fn random() -> f64 {
     0.6
 }
 
-fn lobby(teams: u32, players: usize) -> Table {
+/// The lobby before the host has shuffled or picked anyone.
+fn waiting(teams: u32, players: usize) -> Table {
     let mut table = Table {
         game: Game::new(Board::sample()),
         now: 1000,
@@ -19,13 +20,12 @@ fn lobby(teams: u32, players: usize) -> Table {
     for i in 0..players {
         table.game.join(&format!("P{i}"));
     }
-    table.run(HostCommand::UpdateSettings {
-        settings: Settings {
-            team_count: teams,
-            buzz_seconds: 5,
-            answer_seconds: 5,
-        },
-    });
+    table.teams(teams);
+    table
+}
+
+fn lobby(teams: u32, players: usize) -> Table {
+    let mut table = waiting(teams, players);
     table.run(HostCommand::AssignTeams);
     table
 }
@@ -40,6 +40,20 @@ impl Table {
     fn run(&mut self, command: HostCommand) {
         self.game.tick(self.now);
         self.game.handle_host(command, self.now, random);
+    }
+
+    fn teams(&mut self, team_count: u32) {
+        self.run(HostCommand::UpdateSettings {
+            settings: Settings {
+                team_count,
+                buzz_seconds: 5,
+                answer_seconds: 5,
+            },
+        });
+    }
+
+    fn put(&mut self, player_id: u32, team_id: Option<u32>) {
+        self.run(HostCommand::MovePlayer { player_id, team_id });
     }
 
     fn open(&mut self, clue_id: u32) {
@@ -149,7 +163,74 @@ fn teams_are_even_and_late_joiners_go_to_the_smallest() {
 
 #[test]
 fn teams_need_a_player_each() {
-    assert!(lobby(4, 3).tv().teams.is_empty());
+    let mut table = lobby(4, 3);
+    assert_eq!(table.sizes(), [0; 4], "too few to shuffle");
+    table.run(HostCommand::StartGame);
+    assert_eq!(table.tv().phase, Phase::Lobby, "too few to start");
+    // Enough people, but all on one team.
+    table.game.join("P3");
+    for player_id in 1..=4 {
+        table.put(player_id, Some(1));
+    }
+    table.run(HostCommand::StartGame);
+    assert_eq!(table.tv().phase, Phase::Lobby);
+}
+
+#[test]
+fn the_host_can_pick_teams_without_shuffling_first() {
+    let mut table = waiting(3, 6);
+    assert_eq!(table.sizes(), [0; 3], "teams are there from the start");
+    table.put(1, Some(3));
+    table.put(2, Some(3));
+    table.put(4, Some(1));
+    table.put(4, None);
+    table.put(5, Some(9)); // no such team
+    table.game.join("Late");
+    assert_eq!(table.sizes(), [0, 0, 2], "nobody else is placed");
+    table.run(HostCommand::StartGame);
+    assert_eq!(table.tv().phase, Phase::Board);
+    assert_eq!(table.sizes(), [3, 2, 2], "the rest fill the smallest teams");
+    let team = |id: usize| table.game.players()[id - 1].team_id;
+    assert_eq!((team(1), team(2)), (Some(3), Some(3)), "picks are kept");
+    table.put(1, None);
+    assert_eq!(table.sizes(), [3, 2, 2], "nobody is left out mid-game");
+    table.game.join("Later");
+    assert_eq!(table.sizes(), [3, 3, 2]);
+}
+
+#[test]
+fn changing_the_number_of_teams_keeps_the_picks_that_still_fit() {
+    let mut table = waiting(3, 3);
+    for id in 1..=3 {
+        table.put(id, Some(id));
+    }
+    table.teams(2);
+    assert_eq!(table.sizes(), [1, 1]);
+    assert_eq!(table.game.players()[2].team_id, None);
+    table.teams(4);
+    assert_eq!(table.sizes(), [1, 1, 0, 0]);
+    let names: Vec<_> = table.tv().teams.into_iter().map(|t| t.name).collect();
+    assert_eq!(names, ["Red", "Yellow", "Green", "Orange"]);
+}
+
+#[test]
+fn after_a_shuffle_new_players_are_placed_straight_away() {
+    let mut table = lobby(2, 4);
+    table.game.join("Late");
+    assert_eq!(table.sizes().iter().sum::<usize>(), 5);
+    table.run(HostCommand::RemoveAllPlayers);
+    table.game.join("Next party");
+    assert_eq!(table.sizes(), [0, 0], "back to picking");
+}
+
+#[test]
+fn a_game_saved_before_teams_were_always_there_still_works() {
+    let mut saved = serde_json::to_value(&waiting(3, 3).game).unwrap();
+    saved.as_object_mut().unwrap().remove("shuffled").unwrap();
+    saved["teams"] = serde_json::json!([]);
+    let mut game: Game = serde_json::from_value(saved).unwrap();
+    game.sync_teams();
+    assert_eq!(game.tv_view(0).teams.len(), 3);
 }
 
 #[test]
@@ -438,7 +519,7 @@ fn a_new_game_keeps_the_players_until_the_host_removes_them() {
     table.run(HostCommand::EndGame);
     table.run(HostCommand::NewGame);
     assert_eq!(table.tv().phase, Phase::Lobby);
-    assert!(table.tv().teams.is_empty());
+    assert_eq!(table.sizes(), [0, 0]);
     assert_eq!(table.game.players().len(), 6);
     table.run(HostCommand::RemoveAllPlayers);
     assert!(table.game.players().is_empty());
@@ -741,7 +822,7 @@ fn messages_look_the_way_the_clients_expect() {
         read(r#"{"type":"movePlayer","playerId":3,"teamId":1}"#),
         HostCommand::MovePlayer {
             player_id: 3,
-            team_id: 1
+            team_id: Some(1)
         }
     );
     let hello: Hello = serde_json::from_str(r#"{"role":"player","token":null}"#).unwrap();

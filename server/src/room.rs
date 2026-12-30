@@ -110,11 +110,13 @@ impl DurableObject for Room {
             console_error!("Could not load the saved game, so starting a new one: {error}");
             None
         });
+        let mut saved = saved.unwrap_or_else(Saved::new);
+        saved.game.sync_teams();
         Self {
             state,
             raw_state,
             env,
-            saved: RefCell::new(saved.unwrap_or_else(Saved::new)),
+            saved: RefCell::new(saved),
         }
     }
 
