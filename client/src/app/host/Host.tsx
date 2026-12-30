@@ -214,8 +214,11 @@ function ClueFile({ game, send }: { game: HostView; send: Send }) {
       )}
       {boardFile && (
         <p role="status" className={boardError ? s.hint : s.good}>
-          {boardError ? "Still using" : "Using"} {boardFile.name}, loaded at{" "}
-          {new Date(boardFile.loadedAt).toLocaleTimeString([], { timeStyle: "medium" })}
+          {boardError ? "Still using" : "Using"} {boardFile.name}, loaded{" "}
+          {new Date(boardFile.loadedAt).toLocaleString([], {
+            dateStyle: "long",
+            timeStyle: "medium",
+          })}
         </p>
       )}
     </div>
