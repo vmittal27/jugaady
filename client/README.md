@@ -63,6 +63,8 @@ the intro, add a file at the top of the clue file:
 
 Then turn on **Intro music** in the lobby. It is off by default.
 
+The TV downloads every clip while it is in the lobby, and shows how many are left.
+
 A clue can also have a poll, with 2 to 6 options:
 
 ```

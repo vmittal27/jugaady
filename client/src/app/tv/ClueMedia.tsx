@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Media, Playback } from "@/lib/protocol";
+import { mediaUrl } from "./media";
 import s from "./tv.module.css";
 
 export function ClueMedia({
@@ -14,6 +15,7 @@ export function ClueMedia({
   onError: (message: string) => void;
 }) {
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null);
+  const [src] = useState(() => mediaUrl(media.src)); // changing it would stop the clip
   const seenRestarts = useRef(restarts);
 
   useEffect(() => {
@@ -43,7 +45,7 @@ export function ClueMedia({
 
   const props = {
     ref,
-    src: media.src,
+    src,
     preload: "auto",
     onEnded,
     onError: () =>

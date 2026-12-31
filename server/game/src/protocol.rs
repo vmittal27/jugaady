@@ -215,6 +215,8 @@ message! {
         pub control_team_id: Option<u32>,
         /// Sent from the lobby on, so the TV can load it before the intro.
         pub intro_music: Option<String>,
+        /// Every clip and the intro music, for the TV to download ahead of time.
+        pub media: Vec<String>,
         pub phase: Phase,
     }
 }

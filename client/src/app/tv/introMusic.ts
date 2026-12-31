@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { GameView } from "@/lib/protocol";
+import { fetchMedia } from "./media";
 
 /** Quiet enough for the host to talk over. */
 const BACKGROUND_VOLUME = 0.25;
@@ -22,7 +23,7 @@ export function useIntroMusic(game: GameView | undefined) {
     const element = new Audio();
     element.loop = true;
     audio.current = element;
-    let file = src;
+    let file = "";
     let position = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const load = () => {
@@ -39,24 +40,20 @@ export function useIntroMusic(game: GameView | undefined) {
       console.warn("Intro music stopped, trying again:", element.error?.message);
       retry = setTimeout(load, RETRY_MS);
     };
-    // Keep the whole file, so that trying again doesn't download it again.
-    const download = new AbortController();
-    fetch(src, { signal: download.signal })
-      .then((response) => (response.ok ? response.blob() : Promise.reject(response.status)))
-      .then((blob) => {
-        file = URL.createObjectURL(blob);
-      })
-      .catch((error) => console.warn("Could not download the intro music:", error))
-      .finally(() => {
-        if (!download.signal.aborted) load();
-      });
+    let stopped = false;
+    fetchMedia(src).then(
+      (url) => {
+        file = url;
+        if (!stopped) load();
+      },
+      (error) => console.warn(error),
+    );
     return () => {
       audio.current = null;
-      download.abort();
+      stopped = true;
       clearTimeout(retry);
       element.onerror = null;
       fade(element, 0);
-      if (file !== src) URL.revokeObjectURL(file);
     };
   }, [src]);
 

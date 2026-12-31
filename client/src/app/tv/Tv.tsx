@@ -8,6 +8,7 @@ import { useCountdown, useTvGame } from "@/lib/useGame";
 import { ClueMedia } from "./ClueMedia";
 import { Fit } from "./Fit";
 import { useIntroMusic } from "./introMusic";
+import { usePreload } from "./media";
 import { soundFor, type SoundName } from "./sounds";
 import s from "./tv.module.css";
 
@@ -18,11 +19,12 @@ export function Tv() {
   const game = snapshot?.state;
   useGameSounds(game?.phase);
   useIntroMusic(game);
+  const clipsLoaded = usePreload(game?.media);
   return (
     <main className={s.screen}>
       <div className={s.stage}>
         {!game && <Fit className={s.title} max={260}>Jugaady</Fit>}
-        {game?.phase.kind === "lobby" && <Lobby game={game} />}
+        {game?.phase.kind === "lobby" && <Lobby game={game} clipsLoaded={clipsLoaded} />}
         {game?.phase.kind === "intro" && <Intro slide={game.phase.slide} />}
         {(game?.phase.kind === "board" || game?.phase.kind === "clue") && (
           <>
@@ -80,9 +82,9 @@ function useJoinCode() {
   return join;
 }
 
-function Lobby({ game }: { game: GameView }) {
+function Lobby({ game, clipsLoaded }: { game: GameView; clipsLoaded: number }) {
   const join = useJoinCode();
-  const { players, teams } = game;
+  const { players, teams, media } = game;
   const waiting = players.filter((p) => p.teamId === null);
 
   return (
@@ -124,6 +126,11 @@ function Lobby({ game }: { game: GameView }) {
           </>
         )}
       </div>
+      {clipsLoaded < media.length && (
+        <p className={s.loading}>
+          Loading clips: {clipsLoaded} of {media.length}
+        </p>
+      )}
     </section>
   );
 }

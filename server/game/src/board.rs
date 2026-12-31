@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::protocol::Media;
@@ -122,6 +124,18 @@ impl Board {
             }
         }
         Ok(board)
+    }
+
+    /// Every file the TV will need, with the first one it plays first. The rest are in
+    /// name order, so that the list says nothing about which clue has which.
+    pub fn media(&self) -> Vec<String> {
+        let clues = self.categories.iter().flat_map(|c| &c.clues);
+        let clips: BTreeSet<&String> = clues
+            .flat_map(|c| c.media.iter().chain(&c.answer_media))
+            .map(|m| &m.src)
+            .filter(|src| Some(*src) != self.intro_music.as_ref())
+            .collect();
+        self.intro_music.iter().chain(clips).cloned().collect()
     }
 
     /// Clue IDs count down each category in turn: the first is 0-7, the second 8-15...

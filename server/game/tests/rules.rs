@@ -692,11 +692,9 @@ fn an_answer_clip_takes_over_at_the_reveal_and_waits_for_the_host() {
     assert!(table.clue().answer_has_media);
     table.run(play.clone());
     assert!(!table.clue().playback.playing, "nothing to play yet");
-    let sent = serde_json::to_string(&table.tv()).unwrap();
-    assert!(
-        !sent.contains("/media/"),
-        "the TV must not hear of it early"
-    );
+    // It has the list of every file, but must not hear which one this is.
+    let sent = serde_json::to_string(&table.tv().phase).unwrap();
+    assert!(!sent.contains("/media/"), "{sent}");
     table.buzz(1);
     table.judge(true);
     assert_eq!(table.clue().media.unwrap().src, "/media/tune-1.m4a");
@@ -1117,6 +1115,24 @@ fn intro_music_comes_from_the_clue_file_and_the_host_can_stop_it() {
     table.run(HostCommand::NewGame);
     table.run(HostCommand::StartGame);
     assert!(playing(&table), "settings carry over to the next game");
+}
+
+#[test]
+fn the_tv_knows_every_file_before_the_game_starts() {
+    let board = include_str!("../sample-board.json");
+    let mut table = lobby(2, 4);
+    table.run(HostCommand::LoadBoard {
+        name: "mine.json".to_owned(),
+        json: board.replacen('{', "{ \"introMusic\": \"/media/z.m4a\",", 1),
+    });
+    let media = table.tv().media;
+    assert_eq!(media[0], "/media/z.m4a", "the intro comes first");
+    let expected: std::collections::BTreeSet<_> = board
+        .split('"')
+        .filter(|text| text.starts_with("/media/"))
+        .collect();
+    assert!(!expected.is_empty());
+    assert!(media[1..].iter().eq(expected), "{media:?}");
 }
 
 #[test]

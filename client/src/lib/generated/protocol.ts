@@ -31,7 +31,11 @@ controlTeamId: number | null,
 /**
  * Sent from the lobby on, so the TV can load it before the intro.
  */
-introMusic: string | null, phase: Phase, };
+introMusic: string | null, 
+/**
+ * Every clip and the intro music, for the TV to download ahead of time.
+ */
+media: Array<string>, phase: Phase, };
 
 /**
  * The first message on every connection. It decides which of the commands
@@ -61,7 +65,11 @@ controlTeamId: number | null,
 /**
  * Sent from the lobby on, so the TV can load it before the intro.
  */
-introMusic: string | null, phase: Phase, };
+introMusic: string | null, 
+/**
+ * Every clip and the intro music, for the TV to download ahead of time.
+ */
+media: Array<string>, phase: Phase, };
 
 export type Me = { name: string, team: Team | null, teammates: Array<string>, };
 

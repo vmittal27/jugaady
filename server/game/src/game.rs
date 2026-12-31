@@ -860,6 +860,7 @@ impl Game {
             players: self.players.clone(),
             control_team_id: self.control_team_id,
             intro_music: self.board.intro_music.clone(),
+            media: self.board.media(),
             phase: self.phase_view(for_host, now),
         }
     }
