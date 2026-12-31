@@ -65,6 +65,7 @@ function useGameSounds(phase: Phase | undefined) {
     previous.current = phase;
     const audio = name && sounds.current?.[name];
     if (!audio) return;
+    if (audio.error) audio.load(); // the sound output failed since it was loaded
     audio.currentTime = 0;
     audio.play().catch((error) => console.warn(`Could not play the ${name} sound:`, error));
   }, [phase]);

@@ -26,6 +26,11 @@ export function ClueMedia({
       el.pause();
       return;
     }
+    if (el.error) {
+      const position = el.currentTime;
+      el.load();
+      el.currentTime = position;
+    }
     el.play().catch((error: DOMException) => {
       if (error.name === "NotAllowedError") {
         onError("The browser blocked the sound. Click the TV window once, then press play.");
@@ -41,7 +46,12 @@ export function ClueMedia({
     src: media.src,
     preload: "auto",
     onEnded,
-    onError: () => onError(`Could not load ${media.src}`),
+    onError: () =>
+      onError(
+        ref.current?.error?.code === MediaError.MEDIA_ERR_DECODE
+          ? "The TV could not play the sound. Check its sound output, then press play again."
+          : `Could not load ${media.src}`,
+      ),
   };
   if (media.kind === "video") return <video {...props} className={s.video} playsInline />;
   return (
