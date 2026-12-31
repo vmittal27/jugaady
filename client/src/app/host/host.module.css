@@ -223,7 +223,7 @@ details.card {
   border-left: 6px solid var(--team);
   font-size: 20px;
 }
-.control button {
+.control .row {
   margin-left: auto;
   font-size: 16px;
 }
@@ -343,6 +343,9 @@ details.card {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+.atBottom {
+  margin-top: auto;
 }
 .page .actions button {
   min-height: 56px;

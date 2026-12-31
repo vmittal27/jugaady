@@ -10,6 +10,9 @@ pub const CLUE_COUNT: usize = CATEGORIES * VALUES.len();
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Board {
+    /// A sound file for the intro, such as "/media/intro.m4a".
+    #[serde(default, rename = "introMusic")]
+    pub intro_music: Option<String>,
     pub categories: Vec<Category>,
 }
 
@@ -17,6 +20,9 @@ pub struct Board {
 #[serde(deny_unknown_fields)]
 pub struct Category {
     pub title: String,
+    /// What the teams have to do, for the category's slide in the intro.
+    #[serde(default)]
+    pub instructions: Option<String>,
     /// From the lowest value to the highest.
     pub clues: Vec<Clue>,
 }
@@ -66,6 +72,13 @@ impl Board {
                 board.categories.len()
             ));
         }
+        if let Some(src) = &board.intro_music
+            && !src.starts_with("/media/")
+        {
+            return Err(format!(
+                "The intro music is \"{src}\", which should start with \"/media/\"."
+            ));
+        }
         for category in &board.categories {
             let title = &category.title;
             if category.clues.len() != VALUES.len() {
@@ -74,6 +87,9 @@ impl Board {
                     category.clues.len(),
                     VALUES.len()
                 ));
+            }
+            if (category.instructions.as_ref()).is_some_and(|text| text.trim().is_empty()) {
+                return Err(format!("\"{title}\" has blank instructions."));
             }
             for (clue, value) in category.clues.iter().zip(VALUES) {
                 if clue.text.trim().is_empty() || clue.answer.trim().is_empty() {

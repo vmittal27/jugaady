@@ -27,7 +27,11 @@ export type GameView = { categories: Array<Category>, teams: Array<Team>, player
 /**
  * The team that picks the next clue.
  */
-controlTeamId: number | null, phase: Phase, };
+controlTeamId: number | null, 
+/**
+ * Sent from the lobby on, so the TV can load it before the intro.
+ */
+introMusic: string | null, phase: Phase, };
 
 /**
  * The first message on every connection. It decides which of the commands
@@ -35,7 +39,7 @@ controlTeamId: number | null, phase: Phase, };
  */
 export type Hello = { "role": "host", secret: string, } | { "role": "tv" } | { "role": "player", token: string | null, };
 
-export type HostCommand = { "type": "loadBoard", name: string, json: string, } | { "type": "updateSettings", settings: Settings, } | { "type": "assignTeams" } | { "type": "movePlayer", playerId: number, teamId: number | null, } | { "type": "removePlayer", playerId: number, } | { "type": "removeAllPlayers" } | { "type": "startGame" } | { "type": "openClue", clueId: number, } | { "type": "startTimer" } | { "type": "judge", correct: boolean, } | { "type": "undoRuling" } | { "type": "skipClue" } | { "type": "putBackClue" } | { "type": "revealAnswer" } | { "type": "backToBoard" } | { "type": "openPoll" } | { "type": "closePoll" } | { "type": "mediaControl", action: MediaAction, } | { "type": "setScore", teamId: number, score: number, } | { "type": "endGame" } | { "type": "newGame" } | { "type": "addTestPlayers", count: number, } | { "type": "testBuzz", teamId: number | null, } | { "type": "testVotes" };
+export type HostCommand = { "type": "loadBoard", name: string, json: string, } | { "type": "updateSettings", settings: Settings, } | { "type": "assignTeams" } | { "type": "movePlayer", playerId: number, teamId: number | null, } | { "type": "removePlayer", playerId: number, } | { "type": "removeAllPlayers" } | { "type": "startGame" } | { "type": "showSlide", index: number, } | { "type": "endIntro" } | { "type": "setIntroMusic", playing: boolean, } | { "type": "openClue", clueId: number, } | { "type": "startTimer" } | { "type": "judge", correct: boolean, } | { "type": "undoRuling" } | { "type": "skipClue" } | { "type": "putBackClue" } | { "type": "revealAnswer" } | { "type": "backToBoard" } | { "type": "openPoll" } | { "type": "closePoll" } | { "type": "mediaControl", action: MediaAction, } | { "type": "setScore", teamId: number, score: number, } | { "type": "endGame" } | { "type": "newGame" } | { "type": "addTestPlayers", count: number, } | { "type": "testBuzz", teamId: number | null, } | { "type": "testVotes" };
 
 export type HostView = { settings: Settings, tvConnected: boolean, canUndo: boolean, 
 /**
@@ -53,7 +57,11 @@ testPlayers: boolean, categories: Array<Category>, teams: Array<Team>, players: 
 /**
  * The team that picks the next clue.
  */
-controlTeamId: number | null, phase: Phase, };
+controlTeamId: number | null, 
+/**
+ * Sent from the lobby on, so the TV can load it before the intro.
+ */
+introMusic: string | null, phase: Phase, };
 
 export type Me = { name: string, team: Team | null, teammates: Array<string>, };
 
@@ -66,7 +74,7 @@ export type MediaAction = "play" | "pause" | "restart";
 
 export type MediaKind = "audio" | "video";
 
-export type Phase = { "kind": "lobby" } | { "kind": "board" } | { "kind": "clue", clue: ActiveClue, } | { "kind": "gameOver", winnerTeamIds: Array<number>, };
+export type Phase = { "kind": "lobby" } | { "kind": "intro", slide: Slide, musicPlaying: boolean, } | { "kind": "board" } | { "kind": "clue", clue: ActiveClue, } | { "kind": "gameOver", winnerTeamIds: Array<number>, };
 
 export type Playback = { playing: boolean, 
 /**
@@ -127,6 +135,17 @@ export type PollStep = { "kind": "ready" } | { "kind": "open", votes: number, } 
 export type ServerMessage = { "type": "hostState", state: HostView, } | { "type": "tvState", state: GameView, } | { "type": "playerState", state: PlayerView, } | { "type": "joined", token: string, } | { "type": "denied" };
 
 export type Settings = { teamCount: number, buzzSeconds: number, answerSeconds: number, };
+
+/**
+ * One slide of the intro. `index` counts from 0.
+ */
+export type Slide = { index: number, count: number, kind: SlideKind, title: string, 
+/**
+ * Null for a category with no instructions in the clue file.
+ */
+text: string | null, };
+
+export type SlideKind = "title" | "rule" | "transition" | "category";
 
 export type Team = { id: number, name: string, color: string, score: number, };
 

@@ -3,10 +3,11 @@
 import QRCode from "qrcode";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { count, money, pollResults } from "@/lib/format";
-import type { ActiveClue, GameView, Phase, Poll, Team, Timer, TvCommand } from "@/lib/protocol";
+import type { ActiveClue, GameView, Phase, Poll, Slide, Team, Timer, TvCommand } from "@/lib/protocol";
 import { useCountdown, useTvGame } from "@/lib/useGame";
 import { ClueMedia } from "./ClueMedia";
 import { Fit } from "./Fit";
+import { useIntroMusic } from "./introMusic";
 import { soundFor, type SoundName } from "./sounds";
 import s from "./tv.module.css";
 
@@ -16,11 +17,13 @@ export function Tv() {
   const { connection, snapshot, send } = useTvGame();
   const game = snapshot?.state;
   useGameSounds(game?.phase);
+  useIntroMusic(game);
   return (
     <main className={s.screen}>
       <div className={s.stage}>
         {!game && <Fit className={s.title} max={260}>Jugaady</Fit>}
         {game?.phase.kind === "lobby" && <Lobby game={game} />}
+        {game?.phase.kind === "intro" && <Intro slide={game.phase.slide} />}
         {(game?.phase.kind === "board" || game?.phase.kind === "clue") && (
           <>
             <Board game={game} />
@@ -121,6 +124,52 @@ function Lobby({ game }: { game: GameView }) {
         )}
       </div>
     </section>
+  );
+}
+
+const SLIDE_LABELS: Partial<Record<Slide["kind"], string>> = {
+  rule: "How to play",
+  category: "Category",
+};
+
+function Intro({ slide: { index, count, kind, title, text } }: { slide: Slide }) {
+  const label = SLIDE_LABELS[kind];
+  return (
+    <section className={s.intro}>
+      <div key={index} className={s.slide} data-kind={kind}>
+        {label && <p>{label}</p>}
+        {kind === "title" && <DroppingTitle text={title} />}
+        {/* The transition's words say it all. */}
+        {(kind === "rule" || kind === "category") && (
+          <Fit className={s.slideTitle} max={kind === "rule" ? 150 : 230}>
+            {title}
+          </Fit>
+        )}
+        {text && (
+          <Fit className={s.slideText} max={kind === "transition" ? 110 : 78}>
+            {text}
+          </Fit>
+        )}
+      </div>
+      <div className={s.progress} aria-hidden>
+        {Array.from({ length: count }, (_, i) => (
+          <i key={i} data-lit={i <= index} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The letters land one at a time. */
+function DroppingTitle({ text }: { text: string }) {
+  return (
+    <h1 className={s.dropping} aria-label={text}>
+      {[...text].map((letter, i) => (
+        <span key={i} style={{ "--i": i } as CSSProperties} aria-hidden>
+          {letter}
+        </span>
+      ))}
+    </h1>
   );
 }
 

@@ -6,6 +6,7 @@ import type { HostCommand, HostView, Settings, Team } from "@/lib/protocol";
 import { useHostGame } from "@/lib/useGame";
 import { CluePanel } from "./CluePanel";
 import { ConfirmButton, Stepper } from "./controls";
+import { IntroPanel } from "./IntroPanel";
 import s from "./host.module.css";
 
 export type Send = (command: HostCommand) => void;
@@ -40,6 +41,14 @@ export function Host() {
       <Header game={game} online={connection === "online"} send={send} />
       <div className={s.main}>
         {phase.kind === "lobby" && <Lobby game={game} send={send} />}
+        {phase.kind === "intro" && (
+          <IntroPanel
+            slide={phase.slide}
+            hasMusic={game.introMusic !== null}
+            musicPlaying={phase.musicPlaying}
+            send={send}
+          />
+        )}
         {phase.kind === "board" && <Board game={game} send={send} />}
         {phase.kind === "clue" && (
           <CluePanel game={game} clue={phase.clue} receivedAt={receivedAt} send={send} />
@@ -99,7 +108,7 @@ function Header({ game, online, send }: { game: HostView; online: boolean; send:
       </span>
       <span className={s.spacer} />
       <button onClick={showTv}>{tvConnected ? "Show TV window" : "Open TV window"}</button>
-      {(phase.kind === "board" || phase.kind === "clue") && (
+      {phase.kind !== "lobby" && phase.kind !== "gameOver" && (
         <ConfirmButton label="End game" confirm="End it now" onConfirm={() => send({ type: "endGame" })} />
       )}
       {phase.kind === "gameOver" && (
@@ -283,9 +292,12 @@ function Board({ game, send }: { game: HostView; send: Send }) {
     <section className={s.boardPanel}>
       <p className={s.control} style={teamColor(control)}>
         <b>{control?.name}</b> picks the next clue
-        {game.canUndo && (
-          <button onClick={() => send({ type: "undoRuling" })}>Undo last ruling</button>
-        )}
+        <span className={s.row}>
+          {game.canUndo && (
+            <button onClick={() => send({ type: "undoRuling" })}>Undo last ruling</button>
+          )}
+          <button onClick={() => send({ type: "showSlide", index: 0 })}>Show intro</button>
+        </span>
       </p>
       <div className={s.board}>
         {game.categories.map((c) => (

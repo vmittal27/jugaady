@@ -52,6 +52,15 @@ In the lobby, use **Load clues from a file** on the host panel. Copy
 `server/game/sample-board.json` for the format, and keep the real one out of the
 repository. Put any audio or video in `client/public/media`.
 
+Each category's `instructions` go on its slide in the intro, which plays when you click
+**Start game**. Move through it with the arrow keys on the host panel, or click
+**Skip intro**. The other slides are in `server/game/src/intro.rs`. To play music under
+the intro, add a file at the top of the clue file:
+
+```
+"introMusic": "/media/intro-music.m4a"
+```
+
 A clue can also have a poll, with 2 to 6 options:
 
 ```

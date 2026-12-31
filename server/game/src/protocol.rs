@@ -125,10 +125,38 @@ message! {
 }
 
 message! {
+    pub enum SlideKind {
+        /// The first slide, with the name of the game.
+        Title,
+        Rule,
+        /// Between the rules and the categories.
+        Transition,
+        Category,
+    }
+}
+
+message! {
+    /// One slide of the intro. `index` counts from 0.
+    pub struct Slide {
+        pub index: u32,
+        pub count: u32,
+        pub kind: SlideKind,
+        pub title: String,
+        /// Null for a category with no instructions in the clue file.
+        pub text: Option<String>,
+    }
+}
+
+message! {
     #[serde(tag = "kind", rename_all_fields = "camelCase")]
     #[allow(clippy::large_enum_variant)] // there is only ever one at a time
     pub enum Phase {
         Lobby,
+        /// How to play and what the categories are, before the first clue.
+        Intro {
+            slide: Slide,
+            music_playing: bool,
+        },
         Board,
         Clue { clue: ActiveClue },
         GameOver { winner_team_ids: Vec<u32> },
@@ -182,6 +210,8 @@ message! {
         pub players: Vec<Player>,
         /// The team that picks the next clue.
         pub control_team_id: Option<u32>,
+        /// Sent from the lobby on, so the TV can load it before the intro.
+        pub intro_music: Option<String>,
         pub phase: Phase,
     }
 }
@@ -295,7 +325,12 @@ message! {
         MovePlayer { player_id: u32, team_id: Option<u32> },
         RemovePlayer { player_id: u32 },
         RemoveAllPlayers,
+        /// Begins with the intro.
         StartGame,
+        /// Works whenever the board is up, so the intro can be shown again.
+        ShowSlide { index: u32 },
+        EndIntro,
+        SetIntroMusic { playing: bool },
         OpenClue { clue_id: u32 },
         /// Time to buzz in or time to answer, whichever is next.
         StartTimer,

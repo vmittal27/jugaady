@@ -2,6 +2,7 @@
 
 mod board;
 mod game;
+mod intro;
 pub mod protocol;
 
 pub use board::Board;

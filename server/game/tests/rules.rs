@@ -32,7 +32,7 @@ fn lobby(teams: u32, players: usize) -> Table {
 
 fn playing(teams: u32, players: usize) -> Table {
     let mut table = lobby(teams, players);
-    table.run(HostCommand::StartGame);
+    table.start();
     table
 }
 
@@ -40,6 +40,19 @@ impl Table {
     fn run(&mut self, command: HostCommand) {
         self.game.tick(self.now);
         self.game.handle_host(command, self.now, random);
+    }
+
+    /// Starts the game and skips the intro.
+    fn start(&mut self) {
+        self.run(HostCommand::StartGame);
+        self.run(HostCommand::EndIntro);
+    }
+
+    fn slide(&self) -> Option<Slide> {
+        match self.tv().phase {
+            Phase::Intro { slide, .. } => Some(slide),
+            _ => None,
+        }
     }
 
     fn teams(&mut self, team_count: u32) {
@@ -165,14 +178,14 @@ fn teams_are_even_and_late_joiners_go_to_the_smallest() {
 fn teams_need_a_player_each() {
     let mut table = lobby(4, 3);
     assert_eq!(table.sizes(), [0; 4], "too few to shuffle");
-    table.run(HostCommand::StartGame);
+    table.start();
     assert_eq!(table.tv().phase, Phase::Lobby, "too few to start");
     // Enough people, but all on one team.
     table.game.join("P3");
     for player_id in 1..=4 {
         table.put(player_id, Some(1));
     }
-    table.run(HostCommand::StartGame);
+    table.start();
     assert_eq!(table.tv().phase, Phase::Lobby);
 }
 
@@ -187,7 +200,7 @@ fn the_host_can_pick_teams_without_shuffling_first() {
     table.put(5, Some(9)); // no such team
     table.game.join("Late");
     assert_eq!(table.sizes(), [0, 0, 2], "nobody else is placed");
-    table.run(HostCommand::StartGame);
+    table.start();
     assert_eq!(table.tv().phase, Phase::Board);
     assert_eq!(table.sizes(), [3, 2, 2], "the rest fill the smallest teams");
     let team = |id: usize| table.game.players()[id - 1].team_id;
@@ -704,7 +717,7 @@ fn an_answer_clip_replaces_the_clues_own() {
         json: sample.replace(&format!(", {own}"), &format!(", {both}")),
     });
     assert_eq!(table.host().board_error, None);
-    table.run(HostCommand::StartGame);
+    table.start();
     table.open(8);
     table.run(HostCommand::MediaControl {
         action: MediaAction::Restart,
@@ -974,6 +987,8 @@ fn a_bad_clue_file_says_what_is_wrong_and_changes_nothing() {
     assert!(lonely.contains("needs 2 to 6"), "{lonely}");
     let blank = error(sample.replacen("Should that answer count?", " ", 1));
     assert!(blank.contains("blank question"), "{blank}");
+    let silent = error(sample.replacen("Everything here can be eaten or drunk.", " ", 1));
+    assert!(silent.contains("blank instructions"), "{silent}");
     let short = error("{\"categories\": []}".to_owned());
     assert_eq!(short, "There are 0 categories, but the board needs 5.");
     table.run(HostCommand::LoadBoard {
@@ -981,6 +996,154 @@ fn a_bad_clue_file_says_what_is_wrong_and_changes_nothing() {
         json: sample.to_owned(),
     });
     assert_eq!(table.host().board_error, None);
+}
+
+#[test]
+fn the_intro_opens_the_game_and_the_host_moves_through_it() {
+    let mut table = lobby(2, 4);
+    let show = |table: &mut Table, index| table.run(HostCommand::ShowSlide { index });
+    show(&mut table, 0);
+    assert_eq!(table.tv().phase, Phase::Lobby, "not before the game");
+    table.run(HostCommand::StartGame);
+    let first = table.slide().unwrap();
+    assert_eq!((first.index, first.count), (0, 15));
+    assert_eq!(first.kind, SlideKind::Title);
+    table.open(0);
+    assert_eq!(table.slide().unwrap().index, 0, "no clues during the intro");
+    assert_eq!(table.phone(1), PlayerPhase::Waiting);
+
+    let titles = table.tv().categories.into_iter().map(|c| c.title);
+    show(&mut table, 9);
+    assert_eq!(table.slide().unwrap().kind, SlideKind::Transition);
+    for (index, title) in (10..).zip(titles) {
+        show(&mut table, index);
+        let slide = table.slide().unwrap();
+        assert_eq!((slide.kind, slide.title), (SlideKind::Category, title));
+        assert!(slide.text.is_some());
+    }
+    show(&mut table, 15);
+    assert_eq!(table.slide().unwrap().index, 14, "there is no such slide");
+    table.run(HostCommand::EndIntro);
+    assert_eq!(table.tv().phase, Phase::Board);
+
+    show(&mut table, 3);
+    assert_eq!(table.slide().unwrap().index, 3, "it can be shown again");
+    table.run(HostCommand::EndIntro);
+    table.open(0);
+    show(&mut table, 0);
+    assert_eq!(table.clue().clue_id, 0, "but not over a clue");
+}
+
+#[test]
+fn undoing_a_ruling_or_ending_the_game_closes_the_intro() {
+    let mut table = playing(2, 4);
+    table.open(0);
+    table.buzz(1);
+    table.judge(true);
+    table.run(HostCommand::BackToBoard);
+    table.run(HostCommand::ShowSlide { index: 0 });
+    table.run(HostCommand::UndoRuling);
+    assert_eq!(table.clue().clue_id, 0);
+    table.run(HostCommand::SkipClue);
+    table.judge(true);
+    table.run(HostCommand::BackToBoard);
+    table.run(HostCommand::ShowSlide { index: 0 });
+    table.run(HostCommand::EndGame);
+    table.run(HostCommand::NewGame);
+    table.run(HostCommand::EndIntro);
+    assert_eq!(table.tv().phase, Phase::Lobby);
+}
+
+#[test]
+fn the_intro_quotes_the_real_timers() {
+    let mut table = lobby(2, 4);
+    table.run(HostCommand::UpdateSettings {
+        settings: Settings {
+            team_count: 2,
+            buzz_seconds: 7,
+            answer_seconds: 9,
+        },
+    });
+    table.run(HostCommand::StartGame);
+    let mut text = |index| {
+        table.run(HostCommand::ShowSlide { index });
+        table.slide().unwrap().text.unwrap()
+    };
+    assert!(text(4).contains("9-second timer"));
+    assert!(text(7).contains("7-second timer"));
+}
+
+#[test]
+fn intro_music_comes_from_the_clue_file_and_the_host_can_stop_it() {
+    let playing = |table: &Table| match table.tv().phase {
+        Phase::Intro { music_playing, .. } => music_playing,
+        phase => panic!("expected the intro, not {phase:?}"),
+    };
+    let mut table = lobby(2, 4);
+    assert_eq!(table.tv().intro_music, None, "the sample has none");
+    let load = |table: &mut Table, src: &str| {
+        let sample = include_str!("../sample-board.json");
+        table.run(HostCommand::LoadBoard {
+            name: "mine.json".to_owned(),
+            json: sample.replacen('{', &format!("{{ \"introMusic\": \"{src}\","), 1),
+        });
+        table.host().board_error
+    };
+    assert!(load(&mut table, "tune.m4a").unwrap().contains("/media/"));
+    assert_eq!(load(&mut table, "/media/tune.m4a"), None);
+    let music = table.tv().intro_music;
+    assert_eq!(music.as_deref(), Some("/media/tune.m4a"), "in the lobby");
+    table.run(HostCommand::StartGame);
+    assert!(playing(&table));
+    table.run(HostCommand::SetIntroMusic { playing: false });
+    table.run(HostCommand::ShowSlide { index: 4 });
+    assert!(!playing(&table), "it stays off");
+    table.run(HostCommand::EndGame);
+    table.run(HostCommand::NewGame);
+    table.run(HostCommand::StartGame);
+    assert!(playing(&table), "but not for the next game");
+}
+
+#[test]
+fn a_random_team_picks_after_a_clue_nobody_got() {
+    let mut table = playing(4, 8);
+    table.open(0);
+    table.buzz(1);
+    table.judge(true);
+    table.run(HostCommand::BackToBoard);
+    assert_eq!(table.tv().control_team_id, Some(1));
+    table.open(1);
+    table.run(HostCommand::SkipClue);
+    assert_eq!(table.tv().control_team_id, Some(1), "not until the board");
+    table.run(HostCommand::BackToBoard);
+    assert_eq!(table.tv().control_team_id, Some(3)); // 0.6 of the way through 4
+    // Teams without players are left out.
+    for player_id in [table.member(3), table.member(3)] {
+        table.run(HostCommand::RemovePlayer { player_id });
+    }
+    for player in table.game.players().to_vec() {
+        table.put(player.id, Some(2));
+    }
+    table.open(2);
+    table.run(HostCommand::SkipClue);
+    table.run(HostCommand::BackToBoard);
+    assert_eq!(table.tv().control_team_id, Some(2));
+}
+
+#[test]
+fn a_game_saved_before_the_intro_still_loads() {
+    let table = playing(2, 4);
+    let mut saved = serde_json::to_value(&table.game).unwrap();
+    for field in ["slide", "music_off"] {
+        saved.as_object_mut().unwrap().remove(field).unwrap();
+    }
+    let board = saved["board"].as_object_mut().unwrap();
+    board.remove("introMusic").unwrap();
+    for category in saved["board"]["categories"].as_array_mut().unwrap() {
+        category.as_object_mut().unwrap().remove("instructions");
+    }
+    let restored: Game = serde_json::from_value(saved).unwrap();
+    assert_eq!(restored.host_view(table.now, false, false), table.host());
 }
 
 #[test]

@@ -58,6 +58,8 @@ export function ConfirmButton({
   );
 }
 
+const ARROWS: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→" };
+
 /** A button that also has a one-key shortcut, shown on the button. */
 export function KeyButton({
   shortcut,
@@ -79,7 +81,7 @@ export function KeyButton({
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
       if ((event.target as HTMLElement).closest("input, select")) return;
-      if (event.key.toUpperCase() === shortcut) press.current();
+      if ((ARROWS[event.key] ?? event.key.toUpperCase()) === shortcut) press.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

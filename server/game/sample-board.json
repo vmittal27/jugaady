@@ -2,6 +2,7 @@
   "categories": [
     {
       "title": "New Year's Eve",
+      "instructions": "Facts and traditions from the last night of the year.",
       "clues": [
         { "text": "First lowered in 1907, this drops in Times Square as midnight approaches", "answer": "The ball", "answerMedia": { "kind": "video", "src": "/media/video-1.mp4" }, "poll": { "question": "Should that answer count?", "options": ["Yes", "No"] } },
         { "text": "This Scottish poet is credited with the words to \"Auld Lang Syne\"", "answer": "Robert Burns", "answerMedia": { "kind": "audio", "src": "/media/tune-1.m4a" }, "poll": { "question": "How many points was that worth?", "options": ["All of them", "Half", "A pity point", "Nothing"] } },
@@ -15,6 +16,7 @@
     },
     {
       "title": "Sights & Sounds",
+      "instructions": "Watch or listen to the clip, then name what it is.",
       "clues": [
         { "text": "Everyone sings this one at midnight, and nobody knows the words", "answer": "Auld Lang Syne", "media": { "kind": "audio", "src": "/media/tune-1.m4a" } },
         { "text": "Name this winter tune", "answer": "Jingle Bells", "media": { "kind": "audio", "src": "/media/tune-2.m4a" } },
@@ -28,6 +30,7 @@
     },
     {
       "title": "At the Movies",
+      "instructions": "Name the film, or the person or thing in it, that the question describes.",
       "clues": [
         { "text": "James Cameron's 1997 blockbuster about a doomed ocean liner", "answer": "Titanic" },
         { "text": "Tom Hanks is the voice of this toy cowboy", "answer": "Woody" },
@@ -41,6 +44,7 @@
     },
     {
       "title": "Food & Drink",
+      "instructions": "Everything here can be eaten or drunk.",
       "clues": [
         { "text": "It's the main ingredient in guacamole", "answer": "Avocado" },
         { "text": "This spirit is the base of a margarita", "answer": "Tequila" },
@@ -54,6 +58,7 @@
     },
     {
       "title": "Science-ish",
+      "instructions": "Science, but nothing you need a lab for.",
       "clues": [
         { "text": "It's the closest star to Earth", "answer": "The Sun" },
         { "text": "Au is the chemical symbol for this metal", "answer": "Gold" },

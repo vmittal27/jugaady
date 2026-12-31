@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::board::{Board, CLUE_COUNT, Clue, Found, VALUES};
+use crate::intro;
 use crate::protocol::*;
 
 const TEAM_STYLES: [(&str, &str); 10] = [
@@ -37,6 +38,11 @@ pub struct Game {
     shuffled: bool,
     control_team_id: Option<u32>,
     stage: Stage,
+    /// The slide on the TV while the intro is up.
+    #[serde(default)]
+    slide: Option<u32>,
+    #[serde(default)]
+    music_off: bool,
     clue: Option<OpenClue>,
     played: BTreeSet<u32>,
     undo: Option<Undo>,
@@ -163,6 +169,16 @@ impl OpenClue {
         matches!(self.step, Step::Closed { revealed: true, .. })
     }
 
+    fn was_correct(&self) -> bool {
+        matches!(
+            self.step,
+            Step::Closed {
+                reason: ClosedReason::Correct,
+                ..
+            }
+        )
+    }
+
     /// The clip that is on the TV now.
     fn clip<'a>(&self, clue: &'a Clue) -> Option<&'a Media> {
         let answer = clue.answer_media.as_ref().filter(|_| self.is_revealed());
@@ -182,14 +198,16 @@ impl Game {
             board_error: None,
             settings: Settings {
                 team_count: 4,
-                buzz_seconds: 5,
-                answer_seconds: 5,
+                buzz_seconds: 10,
+                answer_seconds: 10,
             },
             players: vec![],
             teams: vec![],
             shuffled: false,
             control_team_id: None,
             stage: Stage::Lobby,
+            slide: None,
+            music_off: false,
             clue: None,
             played: BTreeSet::new(),
             undo: None,
@@ -227,6 +245,13 @@ impl Game {
     fn smallest_team(&self) -> Option<u32> {
         let ids = self.teams.iter().map(|t| t.id);
         ids.min_by_key(|&id| self.team_size(id))
+    }
+
+    /// Any team that has players.
+    fn random_team(&self, random: fn() -> f64) -> Option<u32> {
+        let ids = self.teams.iter().map(|t| t.id);
+        let ids: Vec<u32> = ids.filter(|&id| self.team_size(id) > 0).collect();
+        ids.get(pick(ids.len(), random)).copied()
     }
 
     pub fn players(&self) -> &[Player] {
@@ -389,14 +414,7 @@ impl Game {
         {
             return;
         }
-        let got_it = matches!(
-            clue.step,
-            Step::Closed {
-                reason: ClosedReason::Correct,
-                ..
-            }
-        );
-        if !got_it {
+        if !clue.was_correct() {
             return;
         }
         self.last_poll_id += 1;
@@ -482,8 +500,18 @@ impl Game {
 
             HostCommand::StartGame => self.start(random),
 
+            HostCommand::ShowSlide { index } => {
+                let count = intro::slides(&self.board, &self.settings).len();
+                if self.stage == Stage::Playing && self.clue.is_none() && (index as usize) < count {
+                    self.slide = Some(index);
+                }
+            }
+            HostCommand::EndIntro => self.slide = None,
+            HostCommand::SetIntroMusic { playing } => self.music_off = !playing,
+
             HostCommand::OpenClue { clue_id } => {
                 if self.stage == Stage::Playing
+                    && self.slide.is_none()
                     && self.clue.is_none()
                     && self.board.find(clue_id).is_some()
                     && !self.played.contains(&clue_id)
@@ -544,6 +572,9 @@ impl Game {
             HostCommand::BackToBoard => {
                 if let Some(clue) = self.clue.take_if(|c| matches!(c.step, Step::Closed { .. })) {
                     self.played.insert(clue.clue_id);
+                    if !clue.was_correct() {
+                        self.control_team_id = self.random_team(random);
+                    }
                     self.close_poll();
                     if self.played.len() == CLUE_COUNT {
                         self.stage = Stage::GameOver;
@@ -577,6 +608,7 @@ impl Game {
 
             HostCommand::EndGame => {
                 if self.stage == Stage::Playing {
+                    self.slide = None;
                     self.clue = None;
                     self.undo = None;
                     self.poll = None;
@@ -586,6 +618,7 @@ impl Game {
 
             HostCommand::NewGame => {
                 self.stage = Stage::Lobby;
+                self.slide = None;
                 self.clue = None;
                 self.undo = None;
                 self.poll = None;
@@ -634,7 +667,9 @@ impl Game {
             }
         }
         self.stage = Stage::Playing;
-        self.control_team_id = Some(self.teams[pick(self.teams.len(), random)].id);
+        self.slide = Some(0);
+        self.music_off = false;
+        self.control_team_id = self.random_team(random);
     }
 
     fn judge(&mut self, correct: bool) {
@@ -698,6 +733,7 @@ impl Game {
             *deadline = None;
         }
         self.played.remove(&clue.clue_id);
+        self.slide = None;
         self.clue = Some(clue);
         self.stage = Stage::Playing;
     }
@@ -713,6 +749,15 @@ impl Game {
                 };
             }
             Stage::Playing => {}
+        }
+        if let Some(index) = self.slide {
+            let mut slides = intro::slides(&self.board, &self.settings).into_iter();
+            if let Some(slide) = slides.nth(index as usize) {
+                return Phase::Intro {
+                    slide,
+                    music_playing: !self.music_off,
+                };
+            }
         }
         let Some(open) = &self.clue else {
             return Phase::Board;
@@ -817,6 +862,7 @@ impl Game {
             teams: self.teams.clone(),
             players: self.players.clone(),
             control_team_id: self.control_team_id,
+            intro_music: self.board.intro_music.clone(),
             phase: self.phase_view(for_host, now),
         }
     }
