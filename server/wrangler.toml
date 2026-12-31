@@ -7,6 +7,10 @@ send_metrics = false
 command = "cargo install -q --locked --root target worker-build@0.10.0 && target/bin/worker-build --release"
 watch_dir = ["src", "game"]
 
+# Keeps the logs, to read later in the Cloudflare dashboard.
+[observability]
+enabled = true
+
 [assets]
 directory = "../client/out"
 
