@@ -41,14 +41,7 @@ export function Host() {
       <Header game={game} online={connection === "online"} send={send} />
       <div className={s.main}>
         {phase.kind === "lobby" && <Lobby game={game} send={send} />}
-        {phase.kind === "intro" && (
-          <IntroPanel
-            slide={phase.slide}
-            hasMusic={game.introMusic !== null}
-            musicPlaying={phase.musicPlaying}
-            send={send}
-          />
-        )}
+        {phase.kind === "intro" && <IntroPanel game={game} slide={phase.slide} send={send} />}
         {phase.kind === "board" && <Board game={game} send={send} />}
         {phase.kind === "clue" && (
           <CluePanel game={game} clue={phase.clue} receivedAt={receivedAt} send={send} />
@@ -168,6 +161,23 @@ function Lobby({ game, send }: { game: HostView; send: Send }) {
           }
         />
         <TimerSettings settings={settings} send={send} />
+        <label className={s.switch}>
+          Intro music
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.playIntroMusic}
+            onChange={(e) =>
+              send({
+                type: "updateSettings",
+                settings: { ...settings, playIntroMusic: e.target.checked },
+              })
+            }
+          />
+        </label>
+        {settings.playIntroMusic && !game.introMusic && (
+          <p className={s.hint}>These clues have no intro music. Load a file that has some.</p>
+        )}
         <button
           className={anyPicked ? undefined : s.primary}
           disabled={tooFew}

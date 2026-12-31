@@ -187,6 +187,38 @@ details.card {
   width: 34px;
   padding: 4px 0;
 }
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  cursor: pointer;
+}
+.page .switch input {
+  appearance: none;
+  width: 46px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 13px;
+  cursor: pointer;
+}
+.switch input::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 120ms;
+}
+.page .switch input:checked {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.switch input:checked::before {
+  background: #14100a;
+  transform: translateX(20px);
+}
 .players {
   list-style: none;
   padding: 0;

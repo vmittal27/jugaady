@@ -41,8 +41,6 @@ pub struct Game {
     /// The slide on the TV while the intro is up.
     #[serde(default)]
     slide: Option<u32>,
-    #[serde(default)]
-    music_off: bool,
     clue: Option<OpenClue>,
     played: BTreeSet<u32>,
     undo: Option<Undo>,
@@ -200,6 +198,7 @@ impl Game {
                 team_count: 4,
                 buzz_seconds: 10,
                 answer_seconds: 10,
+                play_intro_music: false,
             },
             players: vec![],
             teams: vec![],
@@ -207,7 +206,6 @@ impl Game {
             control_team_id: None,
             stage: Stage::Lobby,
             slide: None,
-            music_off: false,
             clue: None,
             played: BTreeSet::new(),
             undo: None,
@@ -467,6 +465,7 @@ impl Game {
                     team_count: settings.team_count.clamp(2, TEAM_STYLES.len() as u32),
                     buzz_seconds: settings.buzz_seconds.clamp(1, 10),
                     answer_seconds: settings.answer_seconds.clamp(1, 10),
+                    play_intro_music: settings.play_intro_music,
                 };
                 self.sync_teams();
             }
@@ -507,7 +506,6 @@ impl Game {
                 }
             }
             HostCommand::EndIntro => self.slide = None,
-            HostCommand::SetIntroMusic { playing } => self.music_off = !playing,
 
             HostCommand::OpenClue { clue_id } => {
                 if self.stage == Stage::Playing
@@ -668,7 +666,6 @@ impl Game {
         }
         self.stage = Stage::Playing;
         self.slide = Some(0);
-        self.music_off = false;
         self.control_team_id = self.random_team(random);
     }
 
@@ -755,7 +752,7 @@ impl Game {
             if let Some(slide) = slides.nth(index as usize) {
                 return Phase::Intro {
                     slide,
-                    music_playing: !self.music_off,
+                    music_playing: self.settings.play_intro_music,
                 };
             }
         }

@@ -39,7 +39,7 @@ introMusic: string | null, phase: Phase, };
  */
 export type Hello = { "role": "host", secret: string, } | { "role": "tv" } | { "role": "player", token: string | null, };
 
-export type HostCommand = { "type": "loadBoard", name: string, json: string, } | { "type": "updateSettings", settings: Settings, } | { "type": "assignTeams" } | { "type": "movePlayer", playerId: number, teamId: number | null, } | { "type": "removePlayer", playerId: number, } | { "type": "removeAllPlayers" } | { "type": "startGame" } | { "type": "showSlide", index: number, } | { "type": "endIntro" } | { "type": "setIntroMusic", playing: boolean, } | { "type": "openClue", clueId: number, } | { "type": "startTimer" } | { "type": "judge", correct: boolean, } | { "type": "undoRuling" } | { "type": "skipClue" } | { "type": "putBackClue" } | { "type": "revealAnswer" } | { "type": "backToBoard" } | { "type": "openPoll" } | { "type": "closePoll" } | { "type": "mediaControl", action: MediaAction, } | { "type": "setScore", teamId: number, score: number, } | { "type": "endGame" } | { "type": "newGame" } | { "type": "addTestPlayers", count: number, } | { "type": "testBuzz", teamId: number | null, } | { "type": "testVotes" };
+export type HostCommand = { "type": "loadBoard", name: string, json: string, } | { "type": "updateSettings", settings: Settings, } | { "type": "assignTeams" } | { "type": "movePlayer", playerId: number, teamId: number | null, } | { "type": "removePlayer", playerId: number, } | { "type": "removeAllPlayers" } | { "type": "startGame" } | { "type": "showSlide", index: number, } | { "type": "endIntro" } | { "type": "openClue", clueId: number, } | { "type": "startTimer" } | { "type": "judge", correct: boolean, } | { "type": "undoRuling" } | { "type": "skipClue" } | { "type": "putBackClue" } | { "type": "revealAnswer" } | { "type": "backToBoard" } | { "type": "openPoll" } | { "type": "closePoll" } | { "type": "mediaControl", action: MediaAction, } | { "type": "setScore", teamId: number, score: number, } | { "type": "endGame" } | { "type": "newGame" } | { "type": "addTestPlayers", count: number, } | { "type": "testBuzz", teamId: number | null, } | { "type": "testVotes" };
 
 export type HostView = { settings: Settings, tvConnected: boolean, canUndo: boolean, 
 /**
@@ -134,7 +134,11 @@ export type PollStep = { "kind": "ready" } | { "kind": "open", votes: number, } 
  */
 export type ServerMessage = { "type": "hostState", state: HostView, } | { "type": "tvState", state: GameView, } | { "type": "playerState", state: PlayerView, } | { "type": "joined", token: string, } | { "type": "denied" };
 
-export type Settings = { teamCount: number, buzzSeconds: number, answerSeconds: number, };
+export type Settings = { teamCount: number, buzzSeconds: number, answerSeconds: number, 
+/**
+ * Whether the clue file's music plays under the intro.
+ */
+playIntroMusic: boolean, };
 
 /**
  * One slide of the intro. `index` counts from 0.

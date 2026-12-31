@@ -61,6 +61,8 @@ the intro, add a file at the top of the clue file:
 "introMusic": "/media/intro-music.m4a"
 ```
 
+Then turn on **Intro music** in the lobby. It is off by default.
+
 A clue can also have a poll, with 2 to 6 options:
 
 ```

@@ -61,6 +61,7 @@ impl Table {
                 team_count,
                 buzz_seconds: 5,
                 answer_seconds: 5,
+                play_intro_music: false,
             },
         });
     }
@@ -253,12 +254,14 @@ fn settings_stay_in_range() {
         team_count: 99,
         buzz_seconds: 0,
         answer_seconds: 60,
+        play_intro_music: false,
     };
     table.run(HostCommand::UpdateSettings { settings });
     let expected = Settings {
         team_count: 10,
         buzz_seconds: 1,
         answer_seconds: 10,
+        play_intro_music: false,
     };
     assert_eq!(table.host().settings, expected);
 }
@@ -279,6 +282,7 @@ fn only_the_first_buzz_wins_and_the_answer_timer_waits_for_the_host() {
         team_count: 2,
         buzz_seconds: 5,
         answer_seconds: 8,
+        play_intro_music: false,
     };
     table.run(HostCommand::UpdateSettings { settings });
     table.open(0);
@@ -1062,6 +1066,7 @@ fn the_intro_quotes_the_real_timers() {
             team_count: 2,
             buzz_seconds: 7,
             answer_seconds: 9,
+            play_intro_music: false,
         },
     });
     table.run(HostCommand::StartGame);
@@ -1094,14 +1099,24 @@ fn intro_music_comes_from_the_clue_file_and_the_host_can_stop_it() {
     let music = table.tv().intro_music;
     assert_eq!(music.as_deref(), Some("/media/tune.m4a"), "in the lobby");
     table.run(HostCommand::StartGame);
+    assert!(!playing(&table), "off unless the host wants it");
+    let set = |table: &mut Table, play_intro_music| {
+        let settings = Settings {
+            play_intro_music,
+            ..table.host().settings
+        };
+        table.run(HostCommand::UpdateSettings { settings });
+    };
+    set(&mut table, true);
     assert!(playing(&table));
-    table.run(HostCommand::SetIntroMusic { playing: false });
     table.run(HostCommand::ShowSlide { index: 4 });
-    assert!(!playing(&table), "it stays off");
+    set(&mut table, false);
+    assert!(!playing(&table), "the host can stop it");
+    set(&mut table, true);
     table.run(HostCommand::EndGame);
     table.run(HostCommand::NewGame);
     table.run(HostCommand::StartGame);
-    assert!(playing(&table), "but not for the next game");
+    assert!(playing(&table), "settings carry over to the next game");
 }
 
 #[test]
@@ -1134,9 +1149,9 @@ fn a_random_team_picks_after_a_clue_nobody_got() {
 fn a_game_saved_before_the_intro_still_loads() {
     let table = playing(2, 4);
     let mut saved = serde_json::to_value(&table.game).unwrap();
-    for field in ["slide", "music_off"] {
-        saved.as_object_mut().unwrap().remove(field).unwrap();
-    }
+    saved.as_object_mut().unwrap().remove("slide").unwrap();
+    let settings = saved["settings"].as_object_mut().unwrap();
+    settings.remove("playIntroMusic").unwrap();
     let board = saved["board"].as_object_mut().unwrap();
     board.remove("introMusic").unwrap();
     for category in saved["board"]["categories"].as_array_mut().unwrap() {

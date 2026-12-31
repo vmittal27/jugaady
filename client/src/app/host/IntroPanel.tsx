@@ -1,4 +1,4 @@
-import type { Slide } from "@/lib/protocol";
+import type { HostView, Slide } from "@/lib/protocol";
 import { KeyButton } from "./controls";
 import type { Send } from "./Host";
 import s from "./host.module.css";
@@ -12,17 +12,17 @@ const KIND_NAMES: Record<Slide["kind"], string> = {
 
 /** Has the slide's words too, so the host can read them out from here. */
 export function IntroPanel({
+  game,
   slide,
-  hasMusic,
-  musicPlaying,
   send,
 }: {
+  game: HostView;
   slide: Slide;
-  hasMusic: boolean;
-  musicPlaying: boolean;
   send: Send;
 }) {
   const { index, count, kind, title, text } = slide;
+  const { introMusic, settings } = game;
+  const { playIntroMusic } = settings;
   const last = index === count - 1;
   const end = () => send({ type: "endIntro" });
   return (
@@ -47,11 +47,16 @@ export function IntroPanel({
           onPress={() => (last ? end() : send({ type: "showSlide", index: index + 1 }))}
         />
         {!last && <button onClick={end}>Skip intro</button>}
-        {hasMusic && (
+        {introMusic && (
           <KeyButton
             shortcut="M"
-            label={musicPlaying ? "Stop music" : "Play music"}
-            onPress={() => send({ type: "setIntroMusic", playing: !musicPlaying })}
+            label={playIntroMusic ? "Stop music" : "Play music"}
+            onPress={() =>
+              send({
+                type: "updateSettings",
+                settings: { ...settings, playIntroMusic: !playIntroMusic },
+              })
+            }
           />
         )}
       </div>

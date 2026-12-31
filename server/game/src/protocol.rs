@@ -200,6 +200,9 @@ message! {
         pub team_count: u32,
         pub buzz_seconds: u32,
         pub answer_seconds: u32,
+        /// Whether the clue file's music plays under the intro.
+        #[serde(default)]
+        pub play_intro_music: bool,
     }
 }
 
@@ -330,7 +333,6 @@ message! {
         /// Works whenever the board is up, so the intro can be shown again.
         ShowSlide { index: u32 },
         EndIntro,
-        SetIntroMusic { playing: bool },
         OpenClue { clue_id: u32 },
         /// Time to buzz in or time to answer, whichever is next.
         StartTimer,
